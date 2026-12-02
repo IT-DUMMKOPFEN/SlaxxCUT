@@ -122,18 +122,21 @@ async function makeProxy(file, info, cacheDir, onProgress, onSpawn) {
 }
 
 /* ---------------- thumbnails (filmstrip) ---------------- */
+function stripCount(d) { return Math.min(200, Math.max(10, Math.ceil(d / 1.5))); }
 async function filmstrip(file, info, cacheDir) {
   const key = cacheKey(file);
-  const out = path.join(cacheDir, key + '_strip.jpg');
+  // sprite of small pictures (10 per row) – the timeline shows them as real thumbnails, not stretched
+  const out = path.join(cacheDir, key + '_strip2.jpg');
   if (fs.existsSync(out)) return out;
-  const n = 10;
+  const TW = 160, TH = 90;
   let args;
   if (info.isImage) {
-    args = ['-y', '-hide_banner', '-i', file, '-vf', 'scale=-2:72', '-frames:v', '1', out];
+    args = ['-y', '-hide_banner', '-i', file, '-vf', `scale=${TW}:${TH}:force_original_aspect_ratio=increase,crop=${TW}:${TH}`, '-frames:v', '1', '-q:v', '4', out];
   } else {
     const d = Math.max(0.1, info.duration);
-    args = ['-y', '-hide_banner', '-skip_frame', 'nokey', '-i', file, '-an', '-vf',
-      `fps=${(n / d).toFixed(6)},scale=128:72:force_original_aspect_ratio=decrease,pad=128:72:(ow-iw)/2:(oh-ih)/2,tile=${n}x1`,
+    const n = stripCount(d), rows = Math.ceil(n / 10);
+    args = ['-y', '-hide_banner', '-i', file, '-an', '-vf',
+      `fps=${(n / d).toFixed(6)},scale=${TW}:${TH}:force_original_aspect_ratio=increase,crop=${TW}:${TH},tile=10x${rows}`,
       '-frames:v', '1', '-q:v', '5', out];
   }
   let res = await run(args);

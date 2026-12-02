@@ -18,6 +18,10 @@
     const st = Object.assign({ short: 1080, quality: 'high', encoder: 'auto', normalize: false, vformat: 'mp4', vcodec: 'h264', aformat: 'wav', bits: 16, bitrate: 320, oggq: 6, sampleRate: 48000, range: 'all' }, prev);
     st.kind = kind || prev.kind || (SC.app.mode === 'audio' ? 'audio' : 'video');
     st.aspect = p.settings.aspect; st.fps = p.settings.fps || 30;
+    st.crop = Object.assign({ x: 0.5, y: 0.5 }, prev.crop || {});
+    // still of the current picture for choosing the 4:3 window
+    let snap = null;
+    try { SC.program.render(); snap = SC.program.canvas.toDataURL('image/jpeg', 0.8); } catch (e) { snap = null; }
     const sep = window.api.platform === 'win32' ? '\\' : '/';
     const baseDir = lastExportDir || (S.projectPath ? S.projectPath.replace(/[\\/][^\\/]*$/, '') : null);
     const baseName = (p.name && p.name !== t('app.untitled') ? p.name : 'SlaxxCUT');
@@ -69,6 +73,41 @@
       }
       return null;
     }
+    /** 4:3 window inside the wider (or taller) project picture: drag the yellow frame or use the buttons */
+    function cropPicker(fr) {
+      const wrap = el('div', { class: 'crop-pick' });
+      const BW = 300, sc = Math.min(BW / fr.rw, 170 / fr.rh);
+      const box = el('div', { class: 'crop-box', style: { width: Math.round(fr.rw * sc) + 'px', height: Math.round(fr.rh * sc) + 'px' } });
+      if (snap) box.style.backgroundImage = 'url("' + snap + '")';
+      const win = el('div', { class: 'crop-win', style: { width: Math.round(fr.w * sc) + 'px', height: Math.round(fr.h * sc) + 'px' } });
+      const horiz = fr.rw > fr.w;
+      const place = () => {
+        const f2 = core.exportFrame(p.settings.aspect, st.aspect, st.short, st.crop);
+        win.style.left = Math.round(f2.crop.x * sc) + 'px'; win.style.top = Math.round(f2.crop.y * sc) + 'px';
+      };
+      place();
+      win.addEventListener('pointerdown', (e) => {
+        e.preventDefault(); win.setPointerCapture(e.pointerId);
+        const x0 = e.clientX, y0 = e.clientY, c0 = Object.assign({}, st.crop);
+        const freeW = (fr.rw - fr.w) * sc, freeH = (fr.rh - fr.h) * sc;
+        const mv = (ev) => {
+          if (horiz) st.crop.x = Math.max(0, Math.min(1, c0.x + (ev.clientX - x0) / Math.max(1, freeW)));
+          else st.crop.y = Math.max(0, Math.min(1, c0.y + (ev.clientY - y0) / Math.max(1, freeH)));
+          place();
+        };
+        const up = () => { win.removeEventListener('pointermove', mv); win.removeEventListener('pointerup', up); };
+        win.addEventListener('pointermove', mv); win.addEventListener('pointerup', up);
+      });
+      box.append(win);
+      const btns = el('div', { class: 'presets' });
+      for (const [v, k] of [[0, horiz ? 'crop.left' : 'crop.top'], [0.5, 'crop.center'], [1, horiz ? 'crop.right' : 'crop.bottom']]) {
+        const b = el('button', { type: 'button', text: t(k) });
+        b.addEventListener('click', () => { if (horiz) st.crop.x = v; else st.crop.y = v; place(); });
+        btns.append(b);
+      }
+      wrap.append(box, btns, el('div', { class: 'muted-note', text: t('export.cropHint') }));
+      return wrap;
+    }
     function renderForm() {
       tabs.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.k === st.kind));
       grid.innerHTML = '';
@@ -86,6 +125,8 @@
         }
         grid.append(el('label', { text: t('export.aspect') }), presets(Object.keys(core.ASPECTS).map(a => ({ v: a, l: a })), st.aspect, (v) => { st.aspect = v; }));
         grid.append(el('label', { text: t('export.size') }), presets(core.SIZE_PRESETS.map(sp => { const o = core.outputSize(st.aspect, sp.short); return { v: sp.short, l: sp.label, small: o.w + '×' + o.h }; }), st.short, (v) => { st.short = +v; }));
+        const fr = core.exportFrame(p.settings.aspect, st.aspect, st.short, st.crop);
+        if (fr.crop) grid.append(el('label', { text: t('export.crop') }), cropPicker(fr));
       }
       if (st.kind === 'video') {
         grid.append(el('label', { text: t('export.quality') }), selectEl(['low', 'medium', 'high', 'max'].map(q => ({ v: q, l: t((st.vcodec === 'prores' ? 'qp.' : 'q.') + q) })), st.quality, (v) => { st.quality = v; }));
@@ -147,9 +188,11 @@
       running = true; startBtn.disabled = true;
       grid.style.opacity = '.5'; grid.style.pointerEvents = 'none'; tabs.style.pointerEvents = 'none';
       prog.style.display = 'block';
-      const o = core.outputSize(st.aspect, st.short);
+      const fo = core.exportFrame(p.settings.aspect, st.aspect, st.short, st.crop);
+      const o = { w: fo.rw, h: fo.rh };
       const texts = {};
       if (st.kind !== 'audio') for (const c of p.clips.filter(c => c.kind === 'text')) Object.assign(texts, await SC.text.toImages(c, o.w, o.h));
+      if (st.kind !== 'audio') for (const c of p.clips.filter(c => c.kind === 'overlay')) Object.assign(texts, await SC.overlay.toImages(c, o.w, o.h));
       const t0 = performance.now();
       const off = window.api.onExportProgress((k) => {
         bar.firstChild.style.width = (k * 100).toFixed(1) + '%';
@@ -158,7 +201,7 @@
         if (k > 0.02) info.lastChild.textContent = core.fmtTime(el0 / k - el0) + ' ' + t('export.remaining');
       });
       lastExportDir = st.path.replace(/[\\/][^\\/]*$/, '');
-      SC.app.saveSettings({ lastExport: { kind: st.kind, short: st.short, quality: st.quality, encoder: st.encoder, normalize: st.normalize, vformat: st.vformat, vcodec: st.vcodec, aformat: st.aformat, bits: st.bits, bitrate: st.bitrate, oggq: st.oggq, sampleRate: st.sampleRate, range: st.range } });
+      SC.app.saveSettings({ lastExport: { kind: st.kind, short: st.short, quality: st.quality, encoder: st.encoder, normalize: st.normalize, vformat: st.vformat, vcodec: st.vcodec, aformat: st.aformat, bits: st.bits, bitrate: st.bitrate, oggq: st.oggq, sampleRate: st.sampleRate, range: st.range, crop: st.crop } });
       SC.program.suspended = true;
       try {
         const proj = JSON.parse(JSON.stringify(p));
@@ -166,7 +209,7 @@
         const res = await window.api.exportStart(proj, {
           path: st.path, format, vcodec: st.vformat === 'mov' ? st.vcodec : 'h264', short: st.short, aspect: st.aspect, fps: st.fps, quality: st.quality,
           encoder: st.encoder, normalize: st.normalize, bits: st.bits, bitrate: st.bitrate, oggq: st.oggq, sampleRate: st.sampleRate,
-          range: st.kind === 'image' ? null : rangeValue(), time: S.playhead
+          range: st.kind === 'image' ? null : rangeValue(), time: S.playhead, crop: fo.crop ? st.crop : null
         }, texts);
         running = false; done = true;
         body.innerHTML = '';

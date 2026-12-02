@@ -309,6 +309,9 @@ async function runSmoke(w, outFile) {
         const b = SC.edit.placeMedia(m, S.project.tracks[1].id, 2, 2, 4);
         SC.edit.applyEffect(a, 'vintage'); SC.edit.applyEffect(a, 'vhs'); SC.edit.applyEffect(b, 'zoomIn'); SC.edit.applyEffect(b, 'glow');
         SC.edit.applyEffect(a, 'dehum'); SC.edit.applyEffect(b, 'eq3'); SC.edit.applyEffect(b, 'reverb');
+        SC.edit.applyEffect(b, 'shadow'); SC.edit.applyEffect(a, 'robot');
+        const ov = SC.edit.makeOverlay({ start: 0, out: 4, trackId: S.project.tracks[0].id }, 'oldfilm'); S.project.clips.push(ov);
+        const fs2 = SC.edit.makeOverlay({ start: 0, out: 4, trackId: S.project.tracks[2].id }, 'rain'); S.project.clips.push(fs2);
         SC.edit.applyTransition(a, 'out', 'wipe', 1, 'left'); SC.edit.applyTransition(b, 'in', 'wipe', 1, 'left');
         SC.edit.setKey(a, 'scale', 0, 1); SC.edit.setKey(a, 'scale', 1.5, 1.3);
         const t = SC.edit.makeText({ start: 0.5, out: 2, trackId: S.project.tracks[0].id }, 'lower'); S.project.clips.push(t);
@@ -322,11 +325,12 @@ async function runSmoke(w, outFile) {
       window.__smokeStep = 'export-start'; SC.program.suspended = true;
       const p = SC.store.S.project; const texts = {};
       for (const c of p.clips.filter(c => c.kind === 'text')) Object.assign(texts, await SC.text.toImages(c, 640, 360));
+      for (const c of p.clips.filter(c => c.kind === 'overlay')) Object.assign(texts, await SC.overlay.toImages(c, 640, 360));
       const res = await window.api.exportStart(JSON.parse(JSON.stringify(p)), { path: ${JSON.stringify(out)}, short: 360, aspect: '16:9', fps: 25, quality: 'low', encoder: 'auto' }, texts);
       window.__smokeStep = 'export-wav';
       const wav = await window.api.exportStart(JSON.parse(JSON.stringify(p)), { path: ${JSON.stringify(out.replace(/mp4$/, 'wav'))}, format: 'wav', bits: 16, rate: 48000 }, {});
       window.__smokeStep = 'export-mov';
-      const mov = await window.api.exportStart(JSON.parse(JSON.stringify(p)), { path: ${JSON.stringify(out.replace(/mp4$/, 'mov'))}, format: 'mov', vcodec: 'h264', short: 360, aspect: '16:9', fps: 25, quality: 'low', encoder: 'software' }, texts);
+      const mov = await window.api.exportStart(JSON.parse(JSON.stringify(p)), { path: ${JSON.stringify(out.replace(/mp4$/, 'mov'))}, format: 'mov', vcodec: 'h264', short: 360, aspect: '4:3', crop: { x: 0.3 }, fps: 25, quality: 'low', encoder: 'software' }, texts);
       return { pixel: Array.from(px), clips: p.clips.length, export: res, wav, mov, errors: errs, lang: SC.i18n.lang };
     })()`;
     const rr = await w.webContents.executeJavaScript(js);

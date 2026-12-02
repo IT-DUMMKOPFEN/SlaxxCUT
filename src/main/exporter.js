@@ -59,6 +59,21 @@ function colorFilters(ops, ctx, FW, FH) {
         }
         break;
       }
+      case 'thresh': {
+        const T = N(Math.round(o.t * 255));
+        f.push('lutrgb=' + ['r', 'g', 'b'].map(k => `${k}='if(${o.bright ? 'gte' : 'lt'}(val,${T}),255,0)'`).join(':'));
+        break;
+      }
+      case 'local': {
+        const id = ctx.uid();
+        f.push(`split[lca${id}][lcb${id}];[lcb${id}]gblur=sigma=${N(Math.max(0.5, o.r * FH))},format=rgba[lcc${id}];[lca${id}][lcc${id}]blend=c0_expr='clip(A+${N(o.a)}*(A-B),0,255)':c1_expr='clip(A+${N(o.a)}*(A-B),0,255)':c2_expr='clip(A+${N(o.a)}*(A-B),0,255)':c3_expr=A,format=rgba`);
+        break;
+      }
+      case 'autolevels': {
+        const n = Math.max(0, Math.round(o.smooth / Math.max(0.05, 1 - o.smooth) * 2));
+        f.push(`format=gbrap,normalize=smoothing=${n}:independence=0,format=rgba`);
+        break;
+      }
       case 'key': f.push(`colorkey=color=${hex(o.color)}:similarity=${N(Math.max(0.01, o.sim))}:blend=${N(o.blend)}`); break;
       case 'border': f.push(`drawbox=x=0:y=0:w=iw:h=ih:color=${hex(o.color)}@1:t=${Math.max(1, Math.round(o.w * Math.min(FW, FH) * 3))}`); break;
       case 'lut': {
@@ -167,7 +182,7 @@ function buildChunk(p, c0, c1, W, H, fps, ctx) {
     const idx = inputs.length;
     const chain = [];
     let srcW, srcH;
-    if (c.kind === 'text') {
+    if (c.kind === 'text' || c.kind === 'overlay') {
       const png = ctx.textImages[c.id + (L.part ? ':' + L.part : '')];
       if (!png) return;
       inputs.push(['-loop', '1', '-framerate', String(fps), '-t', N(ld + 0.1), '-i', png]);
@@ -189,7 +204,7 @@ function buildChunk(p, c0, c1, W, H, fps, ctx) {
       srcW = m.width; srcH = m.height;
     }
     chain.push(`trim=duration=${N(ld)}`, 'setpts=PTS-STARTPTS');
-    if (c.kind !== 'text') chain.push(...geoFilters(L.geo));
+    if (c.kind !== 'text' && c.kind !== 'overlay') chain.push(...geoFilters(L.geo));
     const fit = core.layerFit(L, srcW, srcH, W, H);
     const FW = Math.max(2, Math.round(fit.w)), FH = Math.max(2, Math.round(fit.h));
     chain.push(`scale=${FW}:${FH}:flags=bicubic`, 'setsar=1', 'format=rgba');
@@ -364,13 +379,16 @@ class ExportJob {
     this.tmp = tmp;
     try {
       const isAudioOnly = ['wav', 'mp3', 'flac', 'ogg', 'm4a'].includes(fmt);
-      const { w: W, h: H } = core.outputSize(o.aspect || p.settings.aspect, o.short || 1080);
+      const fr = core.exportFrame(p.settings.aspect, o.aspect || p.settings.aspect, o.short || 1080, o.crop);
+      const W = fr.w, H = fr.h, RW = fr.rw, RH = fr.rh;
       const fps = +o.fps || p.settings.fps || 30;
+      // 4:3 window cut out of the wider project picture
+      const cropG = (g) => fr.crop ? g.replace(/format=yuv420p,trim=duration=([\d.]+)\[vout\]$/, `crop=${fr.crop.w}:${fr.crop.h}:${fr.crop.x}:${fr.crop.y},format=yuv420p,trim=duration=$1[vout]`) : g;
 
       if (fmt === 'png') {
         const t = Math.max(0, Math.min(D - 1 / fps, o.time || 0));
-        const { inputs, graph } = buildChunk(p, t, t + 2 / fps, W, H, fps, ctx);
-        fs.writeFileSync(path.join(tmp, 'g.txt'), graph.replace(/format=yuv420p,trim=duration=([\d.]+)\[vout\]$/, 'format=rgb24,trim=duration=$1[vout]'));
+        const { inputs, graph } = buildChunk(p, t, t + 2 / fps, RW, RH, fps, ctx);
+        fs.writeFileSync(path.join(tmp, 'g.txt'), cropG(graph).replace(/format=yuv420p,trim=duration=([\d.]+)\[vout\]$/, 'format=rgb24,trim=duration=$1[vout]'));
         await this.runFF(['-y', '-hide_banner', ...inputs.flat(), '-filter_complex_script', 'g.txt', '-map', '[vout]', '-frames:v', '1', o.path], tmp, 0, 1, 1);
         this.onProgress(1);
         return { path: o.path, width: W, height: H, duration: 0, encoder: 'png' };
@@ -394,7 +412,8 @@ class ExportJob {
       const list = [];
       for (let i = 0; i < bounds.length - 1; i++) {
         const c0 = bounds[i], c1 = bounds[i + 1];
-        const { inputs, graph } = buildChunk(p, c0, c1, W, H, fps, ctx);
+        const ch = buildChunk(p, c0, c1, RW, RH, fps, ctx);
+        const inputs = ch.inputs, graph = cropG(ch.graph);
         const gfile = path.join(tmp, `graph_${i}.txt`);
         fs.writeFileSync(gfile, prores ? graph.replace(/format=yuv420p,trim=duration=([\d.]+)\[vout\]$/, 'format=yuv422p10le,trim=duration=$1[vout]') : graph);
         const name = `chunk_${String(i).padStart(4, '0')}${cext}`;

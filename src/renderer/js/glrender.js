@@ -78,6 +78,16 @@
       float k = u_f2 > 0.0 ? clamp((diff - u_f) / u_f2, 0.0, 1.0) : (diff > u_f ? 1.0 : 0.0);
       a *= k;
     }
+    else if (u_op == 19) {                                                                                                                  // hard threshold (white = silhouette)
+      float l = dot(c, vec3(0.299, 0.587, 0.114)); float on = u_f2 > 0.5 ? step(u_f, l) : 1.0 - step(u_f, l); c = vec3(on);
+    }
+    else if (u_op == 20) {                                                                                                                  // local contrast (large unsharp mask)
+      vec3 acc = vec3(0.0); float ws = 0.0;
+      for (int y = -4; y <= 4; y++) for (int x = -4; x <= 4; x++) {
+        vec2 o2 = vec2(float(x), float(y)) * 0.5 * u_f2; float w = exp(-dot(o2, o2) / (2.0 * u_f2 * u_f2 + 1e-6));
+        acc += texture(u_tex, v_uv + o2 * u_px).rgb * w; ws += w; }
+      c = clamp(c + u_f * (c - acc / ws), 0.0, 1.0);
+    }
     else if (u_op == 17) {                                                                                                                  // border
       vec2 p = v_uv / u_px;
       if (p.x < u_f || p.y < u_f || p.x > 1.0 / u_px.x - u_f || p.y > 1.0 / u_px.y - u_f) c = u_c;
@@ -100,7 +110,7 @@
   precision highp float;
   in vec2 v_uv; out vec4 o;
   uniform sampler2D u_tex; uniform float u_alpha; uniform float u_bright; uniform float u_white;
-  uniform int u_maskKind; uniform int u_maskDir; uniform int u_maskMode; uniform float u_maskK;
+  uniform int u_maskKind; uniform int u_maskDir; uniform int u_maskMode; uniform float u_maskK; uniform vec2 u_lsize;
   uniform float u_glitch; uniform float u_blur; uniform int u_blurV; uniform float u_seed;
   float rnd(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + u_seed) * 43758.5453); }
   float maskS(vec2 q){
@@ -118,6 +128,29 @@
     if (u_maskKind == 11) {
       if (u_maskDir == 1) return mod(floor(q.x * 10.0), 2.0) > 0.5 ? 1.0 - q.y : q.y;
       return mod(floor(q.y * 10.0), 2.0) > 0.5 ? 1.0 - q.x : q.x;
+    }
+    float asp = u_lsize.x / max(1.0, u_lsize.y); float U = (q.x - 0.5) * asp;
+    if (u_maskKind == 12) {
+      float v = 0.42 - q.y; float th = atan(v, U); float sn = sin(th);
+      float r = sn * sqrt(abs(cos(th))) / (sn + 1.4) - 2.0 * sn + 2.35;
+      float d = min(1.0, length(vec2(U, v)) * 1.5 / r); return u_maskDir == 1 ? 1.0 - d : d;
+    }
+    if (u_maskKind == 13) {
+      float v = 0.5 - q.y; float th = atan(v, U);
+      float d = min(1.0, length(vec2(U, v)) * 0.54 / (1.0 - 0.5 * acos(clamp(cos(5.0 * (th - 1.5707963)), -1.0, 1.0)) / 3.14159265));
+      return u_maskDir == 1 ? 1.0 - d : d;
+    }
+    if (u_maskKind == 14) { float d = max(abs(q.x - 0.5), abs(q.y - 0.5)) * 2.0; return u_maskDir == 1 ? 1.0 - d : d; }
+    if (u_maskKind == 15) { float d = min(abs(q.x - 0.5), abs(q.y - 0.5)) * 2.0; return u_maskDir == 1 ? 1.0 - d : d; }
+    if (u_maskKind == 16) {
+      float a = mod(atan(q.x - 0.5, 0.5 - q.y) + 6.2831853, 6.2831853) / 6.2831853; if (u_maskDir == 1) a = 1.0 - a;
+      return min(1.0, (length(q - 0.5) / 0.70711 * 3.0 + a) / 4.0);
+    }
+    if (u_maskKind == 17) { float d = length(q - 0.5) / 0.70711; return 0.5 * mod(floor(d * 8.0), 2.0) + 0.5 * d; }
+    if (u_maskKind == 18) {
+      bool vert = u_maskDir == 2 || u_maskDir == 3; float a = vert ? q.y : q.x; float b = vert ? q.x : q.y;
+      if (u_maskDir == 1 || u_maskDir == 3) a = 1.0 - a;
+      return a * 0.86 + 0.14 * abs(fract(b * 16.0) - 0.5) * 2.0;
     }
     if (u_maskKind == 2) { float d = length(q - 0.5) / 0.70711; return u_maskDir == 1 ? 1.0 - d : d; }
     if (u_maskKind == 3) { return u_maskDir == 1 ? fract(q.x * 8.0) : fract(q.y * 8.0); }
@@ -166,7 +199,7 @@
     for (let i = 0; i < n; i++) { const info = gl.getActiveUniform(p, i); u[info.name] = gl.getUniformLocation(p, info.name); }
     return { p, u };
   }
-  const OPS = { matrix: 1, curve: 2, duotone: 3, vignette: 4, grain: 5, bars: 6, sharpen: 7, lut: 8, posterize: 9, blurH: 10, blurV: 11, shift: 12, scan: 13, glow: 14, pixel: 15, key: 16, border: 17, geo: 18 };
+  const OPS = { matrix: 1, curve: 2, duotone: 3, vignette: 4, grain: 5, bars: 6, sharpen: 7, lut: 8, posterize: 9, blurH: 10, blurV: 11, shift: 12, scan: 13, glow: 14, pixel: 15, key: 16, border: 17, geo: 18, thresh: 19, local: 20 };
 
   class GLRenderer {
     constructor(canvas) {
@@ -262,6 +295,31 @@
     }
 
     /** expands high-level ops into shader passes */
+    /** auto levels like ffmpeg's normalize: stretch darkest→black, brightest→white, smoothed over time */
+    autoLevels(tex, key, smooth) {
+      const gl = this.gl, SW = 64, SH = 36;
+      const f = this.fbo(2, SW, SH);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, f.fb);
+      gl.viewport(0, 0, SW, SH);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
+      const u = this.opP.u;
+      gl.uniform1i(u.u_tex, 0); gl.uniform1i(u.u_op, 0);
+      gl.bindVertexArray(this.vao);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      const px = new Uint8Array(SW * SH * 4);
+      gl.readPixels(0, 0, SW, SH, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      let lo = 255, hi = 0;
+      for (let i = 0; i < px.length; i += 4) { const v = px[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
+      lo /= 255; hi /= 255;
+      this.levelState = this.levelState || new Map();
+      const prev = this.levelState.get(key);
+      if (prev && this.playing) { const a = smooth; lo = prev.lo * a + lo * (1 - a); hi = prev.hi * a + hi * (1 - a); }
+      this.levelState.set(key, { lo, hi });
+      const C = 1 / Math.max(0.02, hi - lo);
+      const B = (0.5 - lo) * C - 0.5;
+      return { op: 'curve', c: [C, C, C], b: [B, B, B] };
+    }
+
     expandOps(ops, fw, fh) {
       const out = [];
       for (const op of ops) {
@@ -296,7 +354,8 @@
         gl.useProgram(this.opP.p);
         const u = this.opP.u;
         let pi = 0;
-        for (const op of ops) {
+        for (let op of ops) {
+          if (op.op === 'autolevels') op = this.autoLevels(cur, L.key, op.smooth);
           const code = OPS[op.op];
           if (!code) continue;
           let lut = null;
@@ -330,6 +389,8 @@
             case 'pixel': f1 = Math.max(2, Math.round(op.s * fh)); if (op.rect) rect = op.rect; break;
             case 'key': f1 = Math.max(0.01, op.sim); f2 = op.blend; col = op.color; break;
             case 'border': f1 = Math.max(1, Math.round(op.w * Math.min(fw, fh) * 3)); col = op.color; break;
+            case 'thresh': f1 = op.t; f2 = op.bright ? 1 : 0; break;
+            case 'local': f1 = op.a; f2 = Math.max(0.5, op.r * fh); break;
             case 'geo': {
               const gg = op.g, cr = gg.crop || [0, 0, 0, 0];
               rect = [cr[0], cr[1], 1 - cr[0] - cr[2], 1 - cr[1] - cr[3]];
@@ -364,6 +425,7 @@
       gl.uniform1f(u.u_white, Math.max(0, Math.min(1, L.white || 0)));
       const mc = L.mask ? SC.core.maskCodes(L.mask.kind, L.mask.dir) : { kind: 0, dir: 0 };
       gl.uniform1i(u.u_maskKind, mc.kind);
+      gl.uniform2f(u.u_lsize, Math.max(1, L.fitW), Math.max(1, L.fitH));
       gl.uniform1i(u.u_maskDir, mc.dir);
       gl.uniform1i(u.u_maskMode, L.mask && L.mask.mode === 'reveal' ? 1 : 2);
       gl.uniform1f(u.u_maskK, L.mask ? L.mask.k : 0);

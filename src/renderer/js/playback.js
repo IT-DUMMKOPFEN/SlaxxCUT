@@ -141,6 +141,16 @@
       return tc;
     }
 
+    overlaySource(c, part, W, H) {
+      this.ovCanvas = this.ovCanvas || new Map();
+      const key = c.id + ':' + part;
+      let oc = this.ovCanvas.get(key);
+      const hash = JSON.stringify(c.overlay) + W + 'x' + H;
+      if (!oc) { oc = { canvas: document.createElement('canvas'), hash: '' }; this.ovCanvas.set(key, oc); }
+      if (oc.hash !== hash) { SC.overlay.renderPart(oc.canvas, c, W, H, part); oc.hash = hash; oc.dirty = true; }
+      return oc;
+    }
+
     /* ---------------- transport ---------------- */
     play() {
       const d = core.projectDuration(S.project);
@@ -195,14 +205,19 @@
       const t = S.playhead;
       const p = S.project;
       const { w: W, h: H } = this.size();
-      if (this.gl) { this.gl.resize(W, H); this.gl.clear(); }
+      if (this.gl) { this.gl.resize(W, H); this.gl.clear(); this.gl.playing = this.playing; }
       const layers = core.planVisual(p, t - 1e-4, t + 1e-4).filter(L => t >= L.vs - 1e-6 && t < L.ve);
       const active = new Set();
       const boxes = {};
       for (const L of layers) {
         const c = L.clip, m = L.media;
         let src = null, sw = W, sh = H, key;
-        if (c.kind === 'text') {
+        let upload = true;
+        if (c.kind === 'overlay') {
+          const oc = this.overlaySource(c, L.part, W, H);
+          src = oc.canvas; key = 'ov_' + c.id + L.part;
+          upload = !!oc.dirty || !(this.gl && this.gl.srcTex.has(key)); oc.dirty = false;
+        } else if (c.kind === 'text') {
           const tc = this.textSource(c, L.part, W, H);
           src = tc.canvas; key = 'txt_' + c.id + (L.part || '');
           if (!L.part) boxes[c.id] = tc.bbox;
@@ -231,7 +246,7 @@
         if (ev.tpix) ops.push({ op: 'pixel', s: ev.tpix, rect: null });
         if (this.gl) {
           this.gl.drawLayer(src, {
-            key, upload: true, fitW: fit.w, fitH: fit.h, ops, geo: c.kind === 'text' ? null : L.geo,
+            key, upload, fitW: fit.w, fitH: fit.h, ops, geo: c.kind === 'text' || c.kind === 'overlay' ? null : L.geo,
             alpha: ev.alpha, bright: ev.bright, white: ev.white, s: ev.s, x: ev.x, y: ev.y, rot: ev.rot,
             mask: ev.mask, glitch: ev.glitch, blur: ev.blur, blurV: ev.blurV
           });

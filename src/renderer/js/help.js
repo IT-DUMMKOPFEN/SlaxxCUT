@@ -73,18 +73,21 @@
         <p>Ziehe einen Effekt aus dem Reiter <b>Effekte</b> auf einen Clip (oder Clip auswählen und Effekt anklicken). Oben im Reiter kannst du Effekte <b>suchen</b>. Die Einstellungen öffnen sich links in den Eigenschaften; mehrere Effekte wirken in der angezeigten Reihenfolge.</p>
         <table>
           <tr><td><b>Bewegung</b></td><td>Zoom In/Out, Pan &amp; Scan, Kamerawackeln, Parallax, Wackel-Zoom im Takt, Sanftes Drehen, Zeitlupe, Zeitraffer, Rückwärts, Standbild, Verwackeln reduzieren</td></tr>
-          <tr><td><b>Farbe &amp; Look</b></td><td>Schwarz-Weiß, Sepia, Vintage, Film Look, Color Grading (+ LUT), Duotone, HDR, Negativ, Farbton, Comic/Poster, VHS, Leuchten, Vignette</td></tr>
+          <tr><td><b>Farbe &amp; Look</b></td><td>Schwarz-Weiß, Sepia, Vintage, Film Look, Color Grading (+ LUT), Duotone, HDR, Negativ, Farbton, Comic/Poster, VHS, Leuchten, Vignette, Schattenkino</td></tr>
+          <tr><td><b>Überlagerungen</b></td><td>Regen, Schnee, Alter Film, Filmstreifen – laufen als Schleife über dem Video</td></tr>
           <tr><td><b>Bild</b></td><td>Weichzeichner, Schärfen, Spiegeln, Drehen 90°/180°, Zuschneiden, Verpixeln (auch nur ein Bereich), Greenscreen, Bild-im-Bild</td></tr>
           <tr><td><b>Ton</b></td><td>Filter, Equalizer, Brummen/Rauschen/Klicks entfernen, De-Esser, Kompressor, Limiter, Hall, Echo, Tonhöhe, Kanäle, Normalisieren, Stille entfernen – siehe „Audio-Modus“</td></tr>
         </table>
         <h4>Greenscreen</h4><p>Lege das Greenscreen-Video auf eine <b>obere</b> Spur und den neuen Hintergrund auf eine Spur darunter. Gib dem Greenscreen-Clip den Effekt <b>Greenscreen</b>; mit „Toleranz“ und „Weiche Kante“ stellst du den Übergang ein.</p>
+        <h4>Schattenkino</h4><p>Macht aus dem Video reine Silhouetten in zwei Farben (Standard: Schwarz auf Weiß) – wie ein Schattentheater. Mit <b>Schwellwert</b> legst du fest, was zur Figur wird; „Helles wird zur Figur“ dreht das um. <b>Auto-Helligkeit</b> hilft bei Filmen mit hellen und dunklen Szenen. Unter <b>Form</b> glättest du Konturen, machst Figuren dicker oder dünner, entfernst kleine Flecken und füllst Löcher. Unter <b>Farben</b> kannst du invertieren oder eigene Farben wählen (z. B. warmes Kerzenlicht).</p>
+        <h4>Überlagerungen (Regen, Schnee, Alter Film, Filmstreifen)</h4><p>Ziehe eine Überlagerung auf eine Spur <b>über</b> dem Video (oder klicke sie an – sie wird an der Abspielposition eingefügt und bekommt die Länge des Videos darunter). Sie läuft als Schleife, so lange der Clip ist. In den Eigenschaften stellst du Dichte, Tempo, Winkel, Wind, Kratzer, Staub, Flackern, Farben usw. ein. Tipp: „Alter Film“ zusammen mit dem Effekt Sepia oder Schwarz-Weiß auf dem Video.</p>
         <h4>Verpixeln eines Bereichs</h4><p>Beim Effekt <b>Verpixeln</b> „Nur Bereich“ anhaken und Position/Größe einstellen. Mit Keyframes kannst du das Objekt sogar verfolgen.</p>
         <p><b>Rückwärts</b> und <b>Verwackeln reduzieren</b> werden einmal berechnet (Fortschrittsbalken). Die berechnete Datei landet in <code>Dokumente/SlaxxCUT/Berechnet</code>.</p>`],
       ['trans', 'Übergänge', `
         <h3>Übergänge</h3>
         <p>Ziehe einen Übergang auf den <b>Schnitt zwischen zwei Clips</b> (ein blauer Balken zeigt die Stelle) – oder auf den Anfang/das Ende eines einzelnen Clips. Ein kleines Symbol am Clip zeigt den Übergang: Klick öffnet die Einstellungen, Rechtsklick entfernt ihn.</p>
         <p>In den Eigenschaften wählst du die <b>Richtung</b> (z. B. Wischen nach links/rechts/oben/unten/diagonal, Kreis öffnen/schließen, Drehen im/gegen den Uhrzeigersinn) und die <b>Dauer</b>.</p>
-        <p>Verfügbar: Ein-/Ausblenden (Schwarz), Blitz (Weiß), Überblendung, Wischen, Hereingleiten, Schieben, Kreis, Jalousie, Zoom (hinein/heraus), Drehen, Whip Pan, Glitch, Pixel, Unschärfe, Raute, Uhr, Tor, Schachbrett, Punkte, Kacheln, Welle, Kamm und Fallen. Übergänge wirken auf Bild <b>und</b> Ton.</p>`],
+        <p>Verfügbar: Ein-/Ausblenden (Schwarz), Blitz (Weiß), Überblendung, Wischen, Hereingleiten, Schieben, Kreis, Jalousie, Zoom (hinein/heraus), Drehen, Whip Pan, Glitch, Pixel, Unschärfe, Raute, Uhr, Tor, Schachbrett, Punkte, Kacheln, Welle, Kamm, Fallen, Herz, Stern, Quadrat, Kreuz, Spirale, Ringe und Zickzack. Übergänge wirken auf Bild <b>und</b> Ton.</p>`],
       ['text', 'Text & Vorlagen', `
         <h3>Text und Vorlagen</h3>
         <p>Im Reiter Effekte unter <b>Texteffekte</b> findest du fertige Vorlagen: <b>Freier Text, Bauchbinde, Info-Leiste, Titel-Box, Ecken-Badge, Laufschrift</b> und <b>Abspann</b>. Einfach in eine Spur über dem Video ziehen.</p>
@@ -106,17 +109,18 @@
         <h4>Rauschen entfernen</h4>
         <p>Markiere ein Stück, in dem <b>nur Rauschen</b> zu hören ist, und klicke <b>Rauschprofil</b>. Danach den Effekt „Rauschen entfernen“ mit Modus „Rauschprofil“ verwenden. Oder einfach Modus „Automatisch“.</p>
         <h4>Brummen, Filter &amp; Co.</h4>
-        <p>Brummen entfernen (50/60 Hz), Hochpass/Tiefpass/Bandpass, Equalizer mit 3 oder 10 Bändern, Kompressor, Limiter, Hall, Echo, Tonhöhe, Mono, Kanäle tauschen, Balance, De-Esser, Klicks entfernen, Stille entfernen, Normalisieren und Lautstärke angleichen. Die meisten hörst du sofort; Rauschen/Klicks/De-Esser/Tonhöhe werden kurz berechnet.</p>
+        <p>Brummen entfernen (50/60 Hz), Hochpass/Tiefpass/Bandpass, Equalizer mit 3 oder 10 Bändern, Kompressor, Limiter, Hall, Echo, Tonhöhe, Höher, Tiefer, Roboterstimme, Mono, Kanäle tauschen, Balance, De-Esser, Klicks entfernen, Stille entfernen, Normalisieren und Lautstärke angleichen. Die meisten hörst du sofort; Rauschen/Klicks/De-Esser/Tonhöhe/Roboter werden kurz berechnet.</p>
         <h4>Aufnahme</h4>
         <p>Mikrofon wählen, roten Knopf drücken – die Aufnahme landet an der Abspielposition in der ausgewählten Spur. Mit „mitspielen“ läuft die Timeline dabei, ideal für Kommentare. Aufnahmen werden in <code>Dokumente/SlaxxCUT/Aufnahmen</code> gespeichert.</p>`],
       ['export', 'Export', `
         <h3>Exportieren</h3>
         <p>Klicke auf <b>Export</b> (<kbd>${mod}</kbd>+<kbd>E</kbd>). Oben wählst du:</p>
         <ul>
-          <li><b>Video</b>: MP4 oder MOV (H.264 klein, oder ProRes 422 für Profi-Schnitt), 16:9 / 9:16 / 1:1, 4K bis 360p, Qualität, Bilder/Sekunde, Encoder (Grafikkarte)</li>
+          <li><b>Video</b>: MP4 oder MOV (H.264 klein, oder ProRes 422 für Profi-Schnitt), 16:9 / 4:3 / 9:16 / 1:1, 4K bis 360p, Qualität, Bilder/Sekunde, Encoder (Grafikkarte)</li>
           <li><b>Nur Ton</b>: WAV (16/24 Bit), MP3 (128–320 kbit/s), FLAC, OGG oder M4A, 44,1 oder 48 kHz</li>
           <li><b>Einzelbild</b>: PNG in voller Qualität an der Abspielposition (auch über das Bild-Symbol in der Schnitt-Vorschau)</li>
         </ul>
+        <p><b>4:3 aus einem breiteren Bild</b>: Wählst du 4:3 und dein Projekt ist 16:9 (oder hochkant), erscheint der <b>4:3-Ausschnitt</b>. Schiebe den gelben Rahmen auf den Teil des Bildes, der zu sehen sein soll – oder klicke Links, Mitte oder Rechts.</p>
         <p><b>Bereich</b>: alles, nur die ausgewählten Clips oder vom ersten bis zum letzten Marker. Optional wird die Lautheit für YouTube &amp; Co. normalisiert.</p>`],
       ['keys', 'Tastenkürzel', `
         <h3>Tastenkürzel</h3>
@@ -231,18 +235,21 @@
         <p>Drag an effect from the <b>Effects</b> tab onto a clip (or select a clip and click the effect). You can <b>search</b> at the top of the tab. Settings open on the left in the properties; several effects work in the order shown.</p>
         <table>
           <tr><td><b>Motion</b></td><td>Zoom in/out, Pan &amp; Scan, camera shake, parallax, beat zoom, slow spin, slow motion, timelapse, reverse, freeze frame, reduce shake</td></tr>
-          <tr><td><b>Color &amp; look</b></td><td>Black &amp; white, sepia, vintage, film look, color grading (+ LUT), duotone, HDR, negative, hue, comic/poster, VHS, glow, vignette</td></tr>
+          <tr><td><b>Color &amp; look</b></td><td>Black &amp; white, sepia, vintage, film look, color grading (+ LUT), duotone, HDR, negative, hue, comic/poster, VHS, glow, vignette, shadow play</td></tr>
+          <tr><td><b>Overlays</b></td><td>Rain, snow, old film, film strip – loop over the video</td></tr>
           <tr><td><b>Picture</b></td><td>Blur, sharpen, mirror, rotate 90°/180°, crop, pixelate (also just an area), green screen, picture in picture</td></tr>
           <tr><td><b>Audio</b></td><td>Filters, equalizer, remove hum/noise/clicks, de-esser, compressor, limiter, reverb, echo, pitch, channels, normalize, remove silence – see “Audio mode”</td></tr>
         </table>
         <h4>Green screen</h4><p>Put the green screen video on an <b>upper</b> track and the new background on a track below. Give the green screen clip the <b>Green screen</b> effect; use “Tolerance” and “Soft edge” to tune it.</p>
+        <h4>Shadow play</h4><p>Turns the video into pure two-colour silhouettes (default: black on white) – like a shadow theatre. <b>Threshold</b> decides what becomes a figure; “Bright becomes figure” turns it around. <b>Auto levels</b> helps with films that have bright and dark scenes. Under <b>Shape</b> you smooth edges, make figures thicker or thinner, remove specks and fill holes. Under <b>Colours</b> you can invert or pick your own colours (e.g. warm candle light).</p>
+        <h4>Overlays (rain, snow, old film, film strip)</h4><p>Drag an overlay onto a track <b>above</b> the video (or click it – it is inserted at the playhead with the length of the video below). It loops for as long as the clip lasts. In the properties you set density, speed, angle, wind, scratches, dust, flicker, colours and more. Tip: combine “Old film” with the sepia or black &amp; white effect on the video.</p>
         <h4>Pixelating an area</h4><p>In the <b>Pixelate</b> effect tick “Area only” and set position/size. With keyframes you can even follow the object.</p>
         <p><b>Reverse</b> and <b>Reduce shake</b> are rendered once (progress bar). The rendered file is stored in <code>Documents/SlaxxCUT/Berechnet</code>.</p>`],
       ['trans', 'Transitions', `
         <h3>Transitions</h3>
         <p>Drag a transition onto the <b>cut between two clips</b> (a blue bar shows the spot) – or onto the start/end of a single clip. A small icon on the clip shows the transition: click opens its settings, right-click removes it.</p>
         <p>In the properties you choose the <b>direction</b> (e.g. wipe left/right/up/down/diagonal, circle open/close, spin clockwise/counter-clockwise) and the <b>duration</b>.</p>
-        <p>Available: fade (black), flash (white), crossfade, wipe, slide in, push, circle, blinds, zoom (in/out), spin, whip pan, glitch, pixels, blur, diamond, clock, barn door, checkerboard, dots, tiles, wave, comb and drop. Transitions affect picture <b>and</b> sound.</p>`],
+        <p>Available: fade (black), flash (white), crossfade, wipe, slide in, push, circle, blinds, zoom (in/out), spin, whip pan, glitch, pixels, blur, diamond, clock, barn door, checkerboard, dots, tiles, wave, comb, drop, heart, star, square, cross, spiral, rings and zigzag. Transitions affect picture <b>and</b> sound.</p>`],
       ['text', 'Text & templates', `
         <h3>Text and templates</h3>
         <p>In the Effects tab under <b>Text effects</b> you find ready-made templates: <b>free text, lower third, info bar, title box, corner badge, news ticker</b> and <b>credits</b>. Just drag one onto a track above the video.</p>
@@ -264,17 +271,18 @@
         <h4>Removing noise</h4>
         <p>Select a part where you hear <b>only noise</b> and click <b>Noise profile</b>. Then use the “Remove noise” effect in “Noise profile” mode. Or simply use “Automatic” mode.</p>
         <h4>Hum, filters &amp; more</h4>
-        <p>Remove hum (50/60 Hz), high-/low-/band-pass, 3- or 10-band equalizer, compressor, limiter, reverb, echo, pitch, mono, swap channels, balance, de-esser, remove clicks, remove silence, normalize and match volume. Most are heard instantly; noise/clicks/de-esser/pitch are rendered briefly.</p>
+        <p>Remove hum (50/60 Hz), high-/low-/band-pass, 3- or 10-band equalizer, compressor, limiter, reverb, echo, pitch, pitch up, pitch down, robot voice, mono, swap channels, balance, de-esser, remove clicks, remove silence, normalize and match volume. Most are heard instantly; noise/clicks/de-esser/pitch/robot are rendered briefly.</p>
         <h4>Recording</h4>
         <p>Choose a microphone and press the red button – the recording is placed at the playhead on the selected track. With “play along” the timeline runs while you record, ideal for voice-overs. Recordings are saved in <code>Documents/SlaxxCUT/Aufnahmen</code>.</p>`],
       ['export', 'Export', `
         <h3>Exporting</h3>
         <p>Click <b>Export</b> (<kbd>${modEn}</kbd>+<kbd>E</kbd>). At the top choose:</p>
         <ul>
-          <li><b>Video</b>: MP4 or MOV (H.264 small, or ProRes 422 for pro editing), 16:9 / 9:16 / 1:1, 4K to 360p, quality, frames/second, encoder (graphics card)</li>
+          <li><b>Video</b>: MP4 or MOV (H.264 small, or ProRes 422 for pro editing), 16:9 / 4:3 / 9:16 / 1:1, 4K to 360p, quality, frames/second, encoder (graphics card)</li>
           <li><b>Audio only</b>: WAV (16/24 bit), MP3 (128–320 kbit/s), FLAC, OGG or M4A, 44.1 or 48 kHz</li>
           <li><b>Still frame</b>: full-quality PNG at the playhead (also via the picture icon in the edit preview)</li>
         </ul>
+        <p><b>4:3 from a wider picture</b>: if you choose 4:3 and your project is 16:9 (or portrait), the <b>4:3 window</b> appears. Move the yellow frame onto the part of the picture that should be visible – or click Left, Centre or Right.</p>
         <p><b>Range</b>: everything, only the selected clips or from the first to the last marker. Optionally the loudness is normalized for YouTube &amp; co.</p>`],
       ['keys', 'Keyboard shortcuts', `
         <h3>Keyboard shortcuts</h3>

@@ -120,15 +120,23 @@
       // filmstrip
       if ((c.kind === 'video' || c.kind === 'image') && rt.strip) {
         const st = el('div', { class: 'strip' });
-        st.style.backgroundImage = 'url("' + window.api.mediaUrl(rt.strip) + '")';
-        if (c.kind === 'video' && m.duration) {
-          const full = m.duration / (c.speed || 1) * S.zoom;
-          st.style.backgroundSize = full + 'px 100%';
-          st.style.backgroundPosition = (-c.in / (c.speed || 1) * S.zoom) + 'px 0';
-          st.style.backgroundRepeat = 'no-repeat';
+        // real small pictures over the whole clip height (name and waveform are drawn on top)
+        const th = Math.max(12, TH() - 11);
+        const tw = Math.max(16, Math.round(th * 16 / 9));
+        const url = 'url("' + window.api.mediaUrl(rt.strip) + '")';
+        const isImg = c.kind === 'image' || m.isImage;
+        const md = Math.max(0.1, m.duration || 0.1), n = isImg ? 1 : Math.min(200, Math.max(10, Math.ceil(md / 1.5)));
+        const rows = Math.ceil(n / 10), cols = isImg ? 1 : 10;
+        let count = Math.ceil(w / tw); const step = count > 300 ? w / 300 : tw; count = Math.min(count, 300);
+        const sp = c.speed || 1;
+        for (let i = 0; i < count; i++) {
+          const x = i * step;
+          const srcT = c.in + ((x + tw / 2) / S.zoom) * sp;
+          const fi = isImg ? 0 : Math.max(0, Math.min(n - 1, Math.floor(srcT / md * n)));
+          const tile = el('div', { class: 'thumb-tile' });
+          tile.style.cssText = `left:${x}px;width:${tw}px;background-image:${url};background-size:${cols * tw}px ${(isImg ? 1 : rows) * th}px;background-position:${-(fi % 10) * tw}px ${-Math.floor(fi / 10) * th}px`;
+          st.append(tile);
         }
-        if (c.audioDetached || !m.hasAudio) st.style.bottom = '0';
-        else st.style.bottom = '16px';
         e.append(st);
       }
       // waveform
@@ -142,8 +150,8 @@
         e.append(cv);
       }
       // label
-      const icon = { video: 'video', image: 'image', audio: 'audio', text: 'text' }[c.kind];
-      const name = c.kind === 'text' ? ((c.text && c.text.text) || 'Text').split('\n')[0] : (m ? m.name : '?');
+      const icon = c.kind === 'overlay' ? ((core.OVERLAYS[(c.overlay || {}).type] || {}).icon || 'rain') : { video: 'video', image: 'image', audio: 'audio', text: 'text' }[c.kind];
+      const name = c.kind === 'overlay' ? t('ov.' + (c.overlay || {}).type) : c.kind === 'text' ? ((c.text && c.text.text) || 'Text').split('\n')[0] : (m ? m.name : '?');
       const lab = el('div', { class: 'label' });
       lab.innerHTML = SC.icon(icon) + '<span>' + SC.ui.escapeHtml(name) + '</span>';
       if ((c.speed || 1) !== 1) lab.append(el('span', { class: 'speed', text: (c.speed) + '×' }));
@@ -451,7 +459,7 @@
       const others = edit.clipsOn(c.trackId, new Set([c.id]));
       const prevEnd = Math.max(0, ...others.filter(x => core.clipEnd(x) <= o.start + 1e-4).map(core.clipEnd));
       const nextStart = Math.min(Infinity, ...others.filter(x => x.start >= o.start + (o.out - o.in) / sp - 1e-4).map(x => x.start));
-      const isStill = c.kind === 'image' || c.kind === 'text';
+      const isStill = c.kind === 'image' || c.kind === 'text' || c.kind === 'overlay';
       const maxOut = edit.maxOut(c);
       const excl = new Set([c.id]);
       const mv = (ev) => {
@@ -638,7 +646,7 @@
           this.ghost = el('div', { class: 'tl-ghost', style: { left: this.x(st) + 'px', width: Math.max(4, len * S.zoom) + 'px', top: (ti * TH() + 3) + 'px' } });
           this.content.append(this.ghost);
         } else if (pl.kind === 'fx') {
-          if (pl.type === 'text') {
+          if (pl.type === 'text' || pl.type === 'overlay') {
             const st = Math.max(0, this.clientToTime(e.clientX));
             this.dropInfo = { ti, start: st };
             this.ghost = el('div', { class: 'tl-ghost', style: { left: this.x(st) + 'px', width: 5 * S.zoom + 'px', top: (ti * TH() + 3) + 'px' } });
@@ -688,6 +696,7 @@
           });
         } else if (pl.kind === 'fx') {
           const type = pl.type || e.dataTransfer.getData('application/x-slaxx-fx');
+          if (type === 'overlay') { this.addOverlayAt(this.dropInfo ? this.dropInfo.start : this.clientToTime(e.clientX), tr.id, pl.template); return; }
           if (type === 'text') { this.addTextAt(this.dropInfo ? this.dropInfo.start : this.clientToTime(e.clientX), tr.id, pl.template, pl.props); return; }
           const c = this.clipAt(e.clientX, e.clientY);
           if (type === 'match' || type === 'normalize') { SC.edit.runAction(type, S.selection.size ? store.selectedClips() : (c ? [c] : S.project.clips)); return; }
@@ -715,6 +724,29 @@
       if (S.project.tracks.find(x => x.id === c.trackId).locked) { toast(t('toast.locked')); return; }
       store.change('tr', () => edit.applyTransition(c, edge, type));
       toast(t('toast.trAdded'), 'ok');
+    },
+    addOverlayAt(start, trackId, type) {
+      store.change('overlay', () => {
+        const c = edit.makeOverlay({ start: Math.max(0, start) }, type);
+        const d = core.clipDuration(c);
+        // default: as long as the video under the playhead/drop point, else 10 s
+        const under = S.project.clips.filter(x => (x.kind === 'video' || x.kind === 'image') && x.start <= c.start + 1e-6 && core.clipEnd(x) > c.start + 1e-6)[0];
+        if (under) { c.start = under.start; c.out = Math.max(1, core.clipDuration(under)); }
+        let tid = trackId || S.project.tracks[0].id;
+        const e = c.start + core.clipDuration(c);
+        if (!edit.isFree(tid, c.start, e)) tid = edit.findFreeTrack(tid, c.start, e) || (edit.addTrack() || {}).id || tid;
+        // overlays belong above the picture: move up if the chosen track is below the video
+        if (under) {
+          const vi = core.trackIndex(S.project, under.trackId), ti = core.trackIndex(S.project, tid);
+          if (ti >= vi) { const up = S.project.tracks.slice(0, vi).reverse().find(tr => edit.isFree(tr.id, c.start, e)); if (up) tid = up.id; }
+        }
+        c.trackId = tid;
+        S.project.clips.push(c);
+        store.select(c.id);
+        void d;
+      });
+      const c = store.selectedClips()[0];
+      if (c) SC.inspector.open(c.id);
     },
     addTextAt(start, trackId, template, props) {
       store.change('text', () => {

@@ -59,7 +59,7 @@
     return { id: uid('trk'), name: 'Spur ' + (i + 1), muted: false, hidden: false, locked: false };
   }
 
-  const ASPECTS = { '16:9': [16, 9], '9:16': [9, 16], '1:1': [1, 1] };
+  const ASPECTS = { '16:9': [16, 9], '4:3': [4, 3], '9:16': [9, 16], '1:1': [1, 1] };
   const SIZE_PRESETS = [
     { key: '4k', label: '4K', short: 2160 },
     { key: '2k', label: '2K', short: 1440 },
@@ -75,6 +75,22 @@
     return { w: even(short), h: even(short * a[1] / a[0]) };
   }
 
+  /**
+   * 4:3 export of a wider (or taller) project: the project is rendered at its own aspect so that
+   * the 4:3 output exactly fills its height (or width), then the chosen 4:3 window is cut out.
+   * crop: { x, y } 0…1 position of the window. Returns render size RW×RH and the crop rectangle.
+   */
+  function exportFrame(projAspect, aspect, short, crop) {
+    const out = outputSize(aspect, short);
+    const pa = ASPECTS[projAspect] || ASPECTS['16:9'], oa = ASPECTS[aspect] || pa;
+    const rp = pa[0] / pa[1], ro = oa[0] / oa[1];
+    if (aspect !== '4:3' || Math.abs(rp - ro) < 1e-3) return { w: out.w, h: out.h, rw: out.w, rh: out.h, crop: null };
+    let rw, rh;
+    if (rp > ro) { rh = out.h; rw = even(out.h * rp); } else { rw = out.w; rh = even(out.w / rp); }
+    const cx = Math.max(0, Math.min(1, crop && crop.x != null ? +crop.x : 0.5)), cy = Math.max(0, Math.min(1, crop && crop.y != null ? +crop.y : 0.5));
+    return { w: out.w, h: out.h, rw, rh, crop: { x: Math.round((rw - out.w) * cx), y: Math.round((rh - out.h) * cy), w: out.w, h: out.h } };
+  }
+
   function clipDuration(c) { return Math.max(0, (c.out - c.in) / (c.speed || 1)); }
   function clipEnd(c) { return c.start + clipDuration(c); }
   function projectDuration(p) {
@@ -86,7 +102,7 @@
   function trackIndex(p, trackId) { return p.tracks.findIndex(t => t.id === trackId); }
 
   function clipHasVideo(p, c) {
-    if (c.kind === 'text' || c.kind === 'image') return true;
+    if (c.kind === 'text' || c.kind === 'image' || c.kind === 'overlay') return true;
     if (c.kind !== 'video') return false;
     const m = mediaById(p, c.mediaId); return !!(m && m.hasVideo);
   }
@@ -158,6 +174,26 @@
     vhs: { cat: 'look', icon: 'vhs', params: [{ k: 'strength', t: 'range', min: 0.2, max: 1.5, step: 0.05, def: 1 }] },
     glow: { cat: 'look', icon: 'glow', params: [{ k: 'strength', t: 'range', min: 0.1, max: 1, step: 0.05, def: 0.6 }, { k: 'radius', t: 'range', min: 0.003, max: 0.05, step: 0.001, def: 0.015 }] },
     vignette: { cat: 'look', icon: 'vignette', params: [{ k: 'strength', t: 'range', min: 0.1, max: 1.5, step: 0.05, def: 0.8 }] },
+    shadow: {
+      cat: 'look', icon: 'shadow', params: [
+        { k: 'h_light', t: 'head' },
+        { k: 'thr', t: 'range', min: 0.02, max: 0.98, step: 0.01, def: 0.45 },
+        { k: 'brightSubject', t: 'check', def: false },
+        { k: 'autoLevels', t: 'check', def: false },
+        { k: 'autoSmooth', t: 'range', min: 0, max: 0.95, step: 0.05, def: 0.8 },
+        { k: 'noise', t: 'range', min: 0, max: 10, step: 0.5, def: 1 },
+        { k: 'local', t: 'range', min: 0, max: 3, step: 0.1, def: 0 },
+        { k: 'h_shape', t: 'head' },
+        { k: 'edge', t: 'range', min: 0, max: 20, step: 0.5, def: 2 },
+        { k: 'grow', t: 'range', min: -20, max: 20, step: 0.5, def: 0 },
+        { k: 'specks', t: 'range', min: 0, max: 20, step: 0.5, def: 0 },
+        { k: 'holes', t: 'range', min: 0, max: 20, step: 0.5, def: 0 },
+        { k: 'h_color', t: 'head' },
+        { k: 'invert', t: 'check', def: false },
+        { k: 'shadowColor', t: 'color', def: '#000000' },
+        { k: 'canvasColor', t: 'color', def: '#ffffff' }
+      ]
+    },
     // --- picture
     blur: { cat: 'image', icon: 'blur', params: [{ k: 'amount', t: 'range', min: 0.001, max: 0.04, step: 0.001, def: 0.008 }] },
     sharpen: { cat: 'image', icon: 'sharpen', params: [{ k: 'amount', t: 'range', min: 0.1, max: 3, step: 0.1, def: 1 }] },
@@ -210,6 +246,9 @@
     reverb: { cat: 'adyn', icon: 'reverb', params: [{ k: 'room', t: 'range', min: 0.2, max: 4, step: 0.1, def: 1.2 }, { k: 'mix', t: 'range', min: 0.05, max: 1, step: 0.05, def: 0.3 }] },
     echo: { cat: 'adyn', icon: 'echo', params: [{ k: 'delay', t: 'range', min: 0.05, max: 1.5, step: 0.01, def: 0.3 }, { k: 'feedback', t: 'range', min: 0.1, max: 0.8, step: 0.05, def: 0.4 }] },
     pitch: { cat: 'adyn', icon: 'pitch', render: true, params: [{ k: 'semitones', t: 'range', min: -12, max: 12, step: 1, def: 3 }] },
+    pitchUp: { cat: 'adyn', icon: 'pitchup', render: true, params: [{ k: 'semitones', t: 'range', min: 1, max: 12, step: 1, def: 5 }] },
+    pitchDown: { cat: 'adyn', icon: 'pitchdown', render: true, params: [{ k: 'semitones', t: 'range', min: 1, max: 12, step: 1, def: 5 }] },
+    robot: { cat: 'adyn', icon: 'robot', render: true, params: [{ k: 'voice', t: 'select', opts: ['low', 'mid', 'high'], def: 'mid' }, { k: 'metal', t: 'range', min: 0, max: 1, step: 0.05, def: 0.3 }, { k: 'mix', t: 'range', min: 0.2, max: 1, step: 0.05, def: 1 }] },
     // --- audio: channels
     mono: { cat: 'achan', icon: 'mono', params: [] },
     swap: { cat: 'achan', icon: 'swap', params: [] },
@@ -224,7 +263,106 @@
     // --- text
     text: { cat: 'text', icon: 'text', action: true, params: [] }
   };
-  const EFFECT_CATS = ['motion', 'look', 'image', 'afilter', 'adyn', 'achan', 'atools', 'text'];
+  const EFFECT_CATS = ['motion', 'look', 'image', 'overlay', 'afilter', 'adyn', 'achan', 'atools', 'text'];
+
+  /* ---------- animated overlays (own clips, looped): rain, snow, old film, film strip ---------- */
+  const OVERLAYS = {
+    rain: {
+      icon: 'rain', params: [
+        { k: 'density', t: 'range', min: 0.1, max: 1, step: 0.05, def: 0.5 },
+        { k: 'speed', t: 'range', min: 0.2, max: 3, step: 0.1, def: 1 },
+        { k: 'angle', t: 'range', min: -40, max: 40, step: 1, def: 10 },
+        { k: 'length', t: 'range', min: 0.3, max: 2, step: 0.1, def: 1 },
+        { k: 'opacity', t: 'range', min: 0.1, max: 1, step: 0.05, def: 0.75 },
+        { k: 'color', t: 'color', def: '#dde8ff' },
+        { k: 'darken', t: 'range', min: 0, max: 0.6, step: 0.05, def: 0.15 }
+      ]
+    },
+    snow: {
+      icon: 'snow', params: [
+        { k: 'density', t: 'range', min: 0.1, max: 1, step: 0.05, def: 0.5 },
+        { k: 'speed', t: 'range', min: 0.1, max: 2, step: 0.05, def: 0.5 },
+        { k: 'size', t: 'range', min: 0.3, max: 3, step: 0.1, def: 1 },
+        { k: 'wind', t: 'range', min: -1, max: 1, step: 0.05, def: 0.15 },
+        { k: 'opacity', t: 'range', min: 0.1, max: 1, step: 0.05, def: 0.9 },
+        { k: 'color', t: 'color', def: '#ffffff' }
+      ]
+    },
+    oldfilm: {
+      icon: 'oldfilm', params: [
+        { k: 'scratches', t: 'range', min: 0, max: 1, step: 0.05, def: 0.5 },
+        { k: 'dust', t: 'range', min: 0, max: 1, step: 0.05, def: 0.5 },
+        { k: 'flicker', t: 'range', min: 0, max: 1, step: 0.05, def: 0.4 },
+        { k: 'vignette', t: 'range', min: 0, max: 1, step: 0.05, def: 0.6 },
+        { k: 'tint', t: 'range', min: 0, max: 1, step: 0.05, def: 0.35 },
+        { k: 'tintColor', t: 'color', def: '#9a7440' }
+      ]
+    },
+    filmstrip: {
+      icon: 'filmstrip', params: [
+        { k: 'width', t: 'range', min: 0.03, max: 0.2, step: 0.005, def: 0.07 },
+        { k: 'perfs', t: 'range', min: 3, max: 16, step: 1, def: 8 },
+        { k: 'speed', t: 'range', min: 0, max: 3, step: 0.05, def: 0.5 },
+        { k: 'sdir', t: 'select', opts: ['down', 'up'], def: 'down' },
+        { k: 'sides', t: 'select', opts: ['both', 'left', 'right'], def: 'both' },
+        { k: 'barColor', t: 'color', def: '#0c0c0c' },
+        { k: 'holeColor', t: 'color', def: '#e9e4d8' }
+      ]
+    }
+  };
+  function overlayParams(c) {
+    const o = c.overlay || {}, def = OVERLAYS[o.type];
+    const out = {};
+    if (def) for (const pd of def.params) out[pd.k] = pd.def;
+    return Object.assign(out, o.params || {});
+  }
+  /** parts (images) of an overlay clip; every part is a periodic tile scrolled by expressions in T */
+  function overlayParts(c) {
+    const p = overlayParams(c);
+    const tau = '(T-' + num(c.start) + ')';
+    const h = (n) => '(mod(abs(sin((' + n + ')*12.9898+78.233)*43758.5453),1))'; // deterministic hash 0..1
+    const scroll = (v) => '(mod(' + v + '*' + tau + '+10000,1)-0.5)';
+    switch ((c.overlay || {}).type) {
+      case 'rain': {
+        const sp = +p.speed, tg = Math.tan((+p.angle) * Math.PI / 180) * 9 / 16;
+        const parts = [];
+        if (+p.darken > 0.01) parts.push({ part: 'dark', native: { w: 1, h: 1 } });
+        for (const [part, k] of [['far', 1.3], ['near', 2.4]]) {
+          const vy = sp * k, vx = vy * tg;
+          parts.push({ part, native: { w: 2, h: 2 }, x: scroll(num(vx)), y: scroll(num(vy)) });
+        }
+        return parts;
+      }
+      case 'snow': {
+        const sp = +p.speed, wnd = +p.wind;
+        return [['far', 0.45, 0.6], ['mid', 0.75, 1.3], ['near', 1.15, 2.1]].map(([part, k, f]) => ({
+          part, native: { w: 2, h: 2 },
+          x: '(' + scroll(num(wnd * 0.12 * k)) + '+' + num(0.012 * k) + '*sin(' + tau + '*' + num(f) + '))',
+          y: scroll(num(sp * 0.35 * k))
+        }));
+      }
+      case 'oldfilm': {
+        const parts = [];
+        if (+p.tint > 0.01 || +p.vignette > 0.01) parts.push({ part: 'base', native: { w: 1, h: 1 } });
+        if (+p.flicker > 0.01) parts.push({ part: 'flicker', native: { w: 4, h: 1 }, x: '(1.5-floor(' + h('floor(' + tau + '*24)+3.7') + '*4))' });
+        if (+p.dust > 0.01) parts.push({ part: 'dust', native: { w: 2, h: 2 }, x: '(' + h('floor(' + tau + '*24)+1.3') + '-0.5)', y: '(' + h('floor(' + tau + '*24)*1.7+5.1') + '-0.5)' });
+        if (+p.scratches > 0.01) parts.push({ part: 'scratch', native: { w: 2, h: 1 }, x: '(' + h('floor(' + tau + '*6)+9.2') + '-0.5)' });
+        return parts;
+      }
+      case 'filmstrip': {
+        const v = +p.speed * 0.25 * (p.sdir === 'up' ? -1 : 1);
+        return [{ part: 'strip', native: { w: 1, h: 2 }, y: scroll(num(v)) }];
+      }
+    }
+    return [];
+  }
+  function overlayLayers(L, c) {
+    return overlayParts(c).map(q => Object.assign({}, L, {
+      part: q.part, native: q.native,
+      x: q.x ? '(' + L.x + ')+' + q.x : L.x,
+      y: q.y ? '(' + L.y + ')+' + q.y : L.y
+    }));
+  }
   const AUDIO_CATS = ['afilter', 'adyn', 'achan', 'atools'];
 
   const TRANSITIONS = {
@@ -250,15 +388,22 @@
     tiles: { icon: 'tiles' },
     wave: { icon: 'twave', dirs: DIR4 },
     comb: { icon: 'comb', dirs: ['h', 'v'] },
-    drop: { icon: 'drop', dirs: ['tb', 'bt'] }
+    drop: { icon: 'drop', dirs: ['tb', 'bt'] },
+    heart: { icon: 'heart', dirs: ['open', 'close'] },
+    star: { icon: 'tstar', dirs: ['open', 'close'] },
+    square: { icon: 'tsquare', dirs: ['open', 'close'] },
+    cross: { icon: 'tcross', dirs: ['open', 'close'] },
+    spiral: { icon: 'spiral', dirs: ['cw', 'ccw'] },
+    rings: { icon: 'rings' },
+    zigzag: { icon: 'zigzag', dirs: DIR4 }
   };
-  const MASK_TRANSITIONS = ['wipe', 'iris', 'blinds', 'diamond', 'clock', 'barn', 'checker', 'dots', 'tiles', 'wave', 'comb'];
+  const MASK_TRANSITIONS = ['wipe', 'iris', 'blinds', 'diamond', 'clock', 'barn', 'checker', 'dots', 'tiles', 'wave', 'comb', 'heart', 'star', 'square', 'cross', 'spiral', 'rings', 'zigzag'];
   function transDir(tr) { const d = TRANSITIONS[tr.type]; return d && d.dirs ? (d.dirs.includes(tr.dir) ? tr.dir : d.dirs[0]) : null; }
 
   function defaultParams(type) {
     const def = EFFECTS[type]; const o = {};
     if (!def) return o;
-    for (const p of def.params) o[p.k] = p.def;
+    for (const p of def.params) if (p.t !== 'head') o[p.k] = p.def;
     return o;
   }
   function fxParams(e) { return Object.assign(defaultParams(e.type), e.params || {}); }
@@ -349,6 +494,7 @@
       }
       case 'glow': return [{ op: 'glow', k: +p.strength, r: +p.radius }];
       case 'vignette': return [{ op: 'vignette', a: Math.PI / 4 * +p.strength }];
+      case 'shadow': return shadowOps(p);
       case 'blur': return [{ op: 'blur', s: +p.amount }];
       case 'sharpen': return [{ op: 'sharpen', amount: +p.amount }];
       case 'pixelate': return [{ op: 'pixel', s: +p.size, rect: p.area ? [+p.ax, +p.ay, +p.aw, +p.ah] : null }];
@@ -356,6 +502,30 @@
       case 'pip': return +p.border > 0 ? [{ op: 'border', w: +p.border, color: hexToRgb(p.color) }] : [];
       default: return [];
     }
+  }
+
+  /**
+   * Shadow theatre (Schattenkino): pure two-colour silhouettes.
+   * All pixel sizes are given for 1080p (short side) and scale with the output, like the Schattentheater app.
+   * Morphology (thicker/thinner, specks, holes) = gaussian blur + hard threshold, identical in preview and export.
+   */
+  function shadowOps(p) {
+    const px = (v) => Math.max(0, +v) / 1080;
+    const ops = [{ op: 'matrix', m: grayM() }];
+    if (p.autoLevels) ops.push({ op: 'autolevels', smooth: Math.max(0, Math.min(0.95, +p.autoSmooth)) });
+    if (+p.noise > 0.05) ops.push({ op: 'blur', s: px(p.noise) });
+    if (+p.local > 0.01) ops.push({ op: 'local', a: +p.local, r: px(20) });
+    ops.push({ op: 'thresh', t: Math.max(0.01, Math.min(0.99, +p.thr)), bright: !!p.brightSubject }); // white = silhouette
+    const grow = (r) => { ops.push({ op: 'blur', s: px(r * 1.2) }, { op: 'thresh', t: 0.2, bright: true }); };
+    const shrink = (r) => { ops.push({ op: 'blur', s: px(r * 1.2) }, { op: 'thresh', t: 0.8, bright: true }); };
+    if (+p.edge > 0.05) ops.push({ op: 'blur', s: px(p.edge) }, { op: 'thresh', t: 0.5, bright: true });
+    if (+p.grow > 0.25) grow(+p.grow); else if (+p.grow < -0.25) shrink(-p.grow);
+    if (+p.specks > 0.25) { shrink(+p.specks); grow(+p.specks); }
+    if (+p.holes > 0.25) { grow(+p.holes); shrink(+p.holes); }
+    let fg = hexToRgb(p.shadowColor || '#000000'), bg = hexToRgb(p.canvasColor || '#ffffff');
+    if (p.invert) [fg, bg] = [bg, fg];
+    ops.push({ op: 'duotone', a: bg, b: fg });
+    return ops;
   }
 
   /** geometry effects → {crop:[l,t,r,b], flipH, flipV, rot} applied before scaling */
@@ -515,9 +685,10 @@
         else if (!w.paired) P.alpha.push({ a: w.w0, b: w.w1, dir: 'out' });
         break;
       case 'wipe': case 'iris': case 'blinds': case 'diamond': case 'clock': case 'barn':
-      case 'checker': case 'dots': case 'tiles': case 'wave': case 'comb': {
+      case 'checker': case 'dots': case 'tiles': case 'wave': case 'comb':
+      case 'heart': case 'star': case 'square': case 'cross': case 'spiral': case 'rings': case 'zigzag': {
         const kind = w.type === 'wipe' ? 'linear' : w.type;
-        const flip = w.type === 'iris' || w.type === 'diamond';
+        const flip = ['iris', 'diamond', 'heart', 'star', 'square', 'cross'].includes(w.type);
         if (role === 'in') P.mask = { kind, dir: w.dir, a: w.w0, b: w.w1, mode: 'reveal' };
         else if (!w.paired) P.mask = { kind, dir: flip ? (w.dir === 'open' ? 'close' : 'open') : w.dir, a: w.w0, b: w.w1, mode: 'hide' };
         break;
@@ -601,6 +772,29 @@
       const p = (dir === 'rl' || dir === 'bt') ? '(1-' + v[0] + ')' : '(' + v[0] + ')';
       return '(' + p + '*0.86+0.07+0.07*sin(' + v[1] + '*18.85))';
     }
+    const U = '((X/W-0.5)*W/H)';
+    const close = (e) => dir === 'close' ? '(1-' + e + ')' : e;
+    if (kind === 'heart') {
+      const v = '(0.42-Y/H)', th = 'atan2(' + v + ',' + U + ')';
+      const r = '(sin(' + th + ')*sqrt(abs(cos(' + th + ')))/(sin(' + th + ')+1.4)-2*sin(' + th + ')+2.35)';
+      return close('min(1,hypot(' + U + ',' + v + ')*1.5/' + r + ')');
+    }
+    if (kind === 'star') {
+      const v = '(0.5-Y/H)', th = 'atan2(' + v + ',' + U + ')';
+      return close('min(1,hypot(' + U + ',' + v + ')*0.54/(1-0.5*acos(cos(5*(' + th + '-PI/2)))/PI))');
+    }
+    if (kind === 'square') return close('(max(abs(X/W-0.5),abs(Y/H-0.5))*2)');
+    if (kind === 'cross') return close('(min(abs(X/W-0.5),abs(Y/H-0.5))*2)');
+    if (kind === 'spiral') {
+      const a = '(mod(atan2(X/W-0.5,0.5-Y/H)+2*PI,2*PI)/(2*PI))', aa = dir === 'ccw' ? '(1-' + a + ')' : a;
+      return '(min(1,(hypot(X/W-0.5,Y/H-0.5)/0.70711*3+' + aa + ')/4))';
+    }
+    if (kind === 'rings') return '(0.5*mod(floor(hypot(X/W-0.5,Y/H-0.5)/0.70711*8),2)+0.5*hypot(X/W-0.5,Y/H-0.5)/0.70711)';
+    if (kind === 'zigzag') {
+      const v = (dir === 'tb' || dir === 'bt') ? ['Y/H', 'X/W'] : ['X/W', 'Y/H'];
+      const p = (dir === 'rl' || dir === 'bt') ? '(1-' + v[0] + ')' : '(' + v[0] + ')';
+      return '(' + p + '*0.86+0.14*abs(' + v[1] + '*16-floor(' + v[1] + '*16)-0.5)*2)';
+    }
     if (kind === 'comb') return dir === 'v' ? 'if(mod(floor(X/W*10),2),1-Y/H,Y/H)' : 'if(mod(floor(Y/H*10),2),1-X/W,X/W)';
     if (kind === 'iris') return dir === 'close' ? '(1-hypot(X/W-0.5,Y/H-0.5)/0.70711)' : '(hypot(X/W-0.5,Y/H-0.5)/0.70711)';
     if (kind === 'blinds') return dir === 'v' ? '(X/W*8-floor(X/W*8))' : '(Y/H*8-floor(Y/H*8))';
@@ -611,7 +805,7 @@
   }
   const MASK_EDGE = 0.04;
   function maskCodes(kind, dir) {
-    const kinds = { linear: 1, iris: 2, blinds: 3, diamond: 4, clock: 5, barn: 6, checker: 7, dots: 8, tiles: 9, wave: 10, comb: 11 };
+    const kinds = { linear: 1, iris: 2, blinds: 3, diamond: 4, clock: 5, barn: 6, checker: 7, dots: 8, tiles: 9, wave: 10, comb: 11, heart: 12, star: 13, square: 14, cross: 15, spiral: 16, rings: 17, zigzag: 18 };
     const dirs = { lr: 0, rl: 1, tb: 2, bt: 3, tlbr: 4, trbl: 5, bltr: 6, brtl: 7, open: 0, close: 1, h: 0, v: 1, cw: 0, ccw: 1 };
     return { kind: kinds[kind] || 0, dir: dirs[dir] || 0 };
   }
@@ -645,6 +839,7 @@
   function planClipLayers(p, c, ti) {
     const L = planClip(p, c, ti);
     if (!L) return [];
+    if (c.kind === 'overlay') return overlayLayers(L, c);
     const scroll = c.kind === 'text' ? textScroll(c) : null;
     if (!scroll) return [L];
     // ticker / credits: optional static background + moving strip
@@ -864,9 +1059,20 @@
         }
         case 'declick': f.push('adeclick'); break;
         case 'deesser': f.push(`deesser=i=${num(+p.strength)}`); break;
-        case 'pitch': {
-          const r = Math.pow(2, +p.semitones / 12);
-          f.push(`asetrate=${Math.round(48000 * r)}`, 'aresample=48000', ...atempoChain(1 / r));
+        case 'pitch': case 'pitchUp': case 'pitchDown': {
+          const st = e.type === 'pitchUp' ? Math.abs(+p.semitones) : e.type === 'pitchDown' ? -Math.abs(+p.semitones) : +p.semitones;
+          const r = Math.pow(2, st / 12);
+          f.push(`asetrate=${Math.round(48000 * r)}`, 'aresample=48000');
+          f.push(...atempoChain(1 / r));
+          break;
+        }
+        case 'robot': { // phase-zeroing FFT robotizer + optional metallic comb + dry/wet mix
+          const ws = { low: 1024, mid: 512, high: 256 }[p.voice] || 512;
+          const wet = Math.max(0, Math.min(1, +p.mix)), metal = Math.max(0, Math.min(1, +p.metal));
+          let fx = `afftfilt=real='hypot(re,im)*sin(0)':imag='hypot(re,im)*cos(0)':win_size=${ws}:overlap=0.75`;
+          if (metal > 0.01) fx += `,aecho=0.8:${num(0.9 * metal)}:${num(6 + 4 * metal)}|${num(11 + 6 * metal)}:${num(0.5 * metal)}|${num(0.35 * metal)}`;
+          if (wet < 0.99) f.push(`asplit[rbd][rbw];[rbw]${fx}[rbx];[rbd][rbx]amix=inputs=2:weights=${num(1 - wet)} ${num(wet)}:normalize=0`);
+          else f.push(fx);
           break;
         }
       }
@@ -995,6 +1201,7 @@
   }
 
   return {
+    exportFrame,
     MAX_TRACKS, MIN_TRACKS, EPS, EXT, uid, hash, typeFromPath,
     newProject, newTrack, ASPECTS, SIZE_PRESETS, outputSize,
     clipDuration, clipEnd, projectDuration, mediaById, trackIndex, clipHasVideo, clipHasAudio,
@@ -1002,7 +1209,7 @@
     isColorEffect, isMotionEffect, isGeoEffect, isAudioEffect, isRenderAudioEffect, motionExpr,
     KEY_PROPS, keyList, keyExpr, keyValueAt,
     neighbors, transWindows, maxTransDur, maskS, maskCodes, MASK_EDGE, MASK_TRANSITIONS,
-    TEXT_TEMPLATES, TEXT_ANIMS, textScroll,
+    TEXT_TEMPLATES, TEXT_ANIMS, textScroll, OVERLAYS, overlayParams, overlayParts,
     planVisual, planClip, planClipLayers, planAudio, evalLayer, sourceTime, rampValue,
     impulseResponse, audioLiveChain, audioRenderChain, audioRenderJob, atempoChain,
     audioGainAt, fitSize, layerFit, sliceProject, snapPoints, fmtTime, compile, subst, num, hexToRgb, GLITCH_JITTER

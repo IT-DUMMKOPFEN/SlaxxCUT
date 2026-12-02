@@ -38,6 +38,15 @@
     }, o || {});
   }
 
+  function makeOverlay(o, type) {
+    return Object.assign({
+      id: core.uid('clip'), trackId: null, kind: 'overlay', mediaId: null,
+      start: 0, in: 0, out: 10, speed: 1, volume: 0, fadeIn: 0, fadeOut: 0, opacity: 1,
+      fit: 'stretch', transform: { scale: 1, x: 0, y: 0 }, effects: [], transIn: null, transOut: null,
+      overlay: { type: type || 'rain', params: {} }
+    }, o || {});
+  }
+
   /** removes everything on a track inside [a,b) (overwrite edit) */
   function clearRange(trackId, a, b, exclude) {
     const p = P();
@@ -136,7 +145,7 @@
       c.keys = lk; right.keys = rk;
     }
     c.out = c.in + (at - s) * sp; c.transOut = null; c.fadeOut = 0;
-    if (right.kind === 'text' || right.kind === 'image') { right.out = right.out - right.in; right.in = 0; }
+    if (right.kind === 'text' || right.kind === 'image' || right.kind === 'overlay') { right.out = right.out - right.in; right.in = 0; }
     P().clips.push(right);
     return right;
   }
@@ -163,7 +172,7 @@
 
   function maxOut(c) {
     const m = c.mediaId ? core.mediaById(P(), c.mediaId) : null;
-    if (!m || m.isImage || c.kind === 'text' || c.kind === 'image') return Infinity;
+    if (!m || m.isImage || c.kind === 'text' || c.kind === 'image' || c.kind === 'overlay') return Infinity;
     return m.duration;
   }
 
@@ -197,7 +206,7 @@
     return ac;
   }
 
-  function hasVisual(c) { return c.kind === 'video' || c.kind === 'image' || c.kind === 'text'; }
+  function hasVisual(c) { return c.kind === 'video' || c.kind === 'image' || c.kind === 'text' || c.kind === 'overlay'; }
   function hasAudioClip(c) { return core.clipHasAudio(P(), c) || c.kind === 'audio'; }
 
   /** apply an effect from the effects panel to a clip. Returns a toast key or null */
@@ -456,7 +465,7 @@
 
   SC.edit = {
     runAction, deriveClip, freezeFrame, normalizePeak, removeSilence, keyAt, setKey, removeKey, clearKeys, addMarker, isolate, MARKER_COLORS,
-    makeClip, makeText, clearRange, findFreeTrack, isFree, overlaps, addTrack, placeMedia, appendMedia, split, remove, rippleDelete,
+    makeClip, makeText, makeOverlay, clearRange, findFreeTrack, isFree, overlaps, addTrack, placeMedia, appendMedia, split, remove, rippleDelete,
     maxOut, setSpeed, detachAudio, applyEffect, applyTransition, removeTransition, matchLoudness, duplicate, copy, paste, clipsOn, hasVisual, hasAudioClip
   };
 })();

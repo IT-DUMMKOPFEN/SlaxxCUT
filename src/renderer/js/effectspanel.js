@@ -20,6 +20,7 @@
     it.addEventListener('dragend', () => { SC.dragPayload = null; SC.timeline && SC.timeline.clearDropHints(); });
     it.addEventListener('click', () => {
       const sel = SC.store.selectedClips();
+      if (kind === 'fx' && type === 'overlay') { SC.timeline.addOverlayAt(SC.store.S.playhead, null, opts.template); return; }
       if (kind === 'fx' && type === 'text') { SC.timeline.addTextAt(SC.store.S.playhead, null, opts.template, opts.props); return; }
       if (kind === 'fx' && (type === 'match' || type === 'normalize')) { SC.edit.runAction(type, sel); return; }
       if (!sel.length) { SC.ui.toast(t('toast.noSel')); return; }
@@ -51,6 +52,12 @@
       const types = Object.keys(core.EFFECTS).filter(k => core.EFFECTS[k].cat === cat && k !== 'text' && matches(fxSearch, t('fx.' + k), t('fxd.' + k)));
       const isText = cat === 'text';
       const grid = el('div', { class: 'fx-grid' });
+      if (cat === 'overlay') {
+        for (const ov of Object.keys(core.OVERLAYS)) {
+          if (!matches(fxSearch, t('ov.' + ov), t('ovd.' + ov))) continue;
+          grid.append(fxItem('fx', 'overlay', core.OVERLAYS[ov].icon, 'ov.' + ov, 'ovd.' + ov, { template: ov }));
+        }
+      }
       for (const ty of types) {
         grid.append(fxItem('fx', ty, core.EFFECTS[ty].icon, 'fx.' + ty, 'fxd.' + ty));
       }

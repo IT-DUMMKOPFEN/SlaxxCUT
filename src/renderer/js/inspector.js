@@ -161,8 +161,9 @@
       const p = S.project;
       const m = c.mediaId ? core.mediaById(p, c.mediaId) : null;
       const head = el('div', { class: 'insp-head' });
-      head.innerHTML = SC.icon({ video: 'video', image: 'image', audio: 'audio', text: 'text' }[c.kind]);
-      head.append(el('h3', { text: c.kind === 'text' ? t('fx.text') : (m ? m.name : t('insp.clip')) }));
+      const ovDef = c.kind === 'overlay' ? core.OVERLAYS[(c.overlay || {}).type] : null;
+      head.innerHTML = SC.icon(ovDef ? ovDef.icon : { video: 'video', image: 'image', audio: 'audio', text: 'text' }[c.kind]);
+      head.append(el('h3', { text: c.kind === 'overlay' ? t('ov.' + c.overlay.type) : c.kind === 'text' ? t('fx.text') : (m ? m.name : t('insp.clip')) }));
       head.append(iconBtn('close', 'insp.close', () => this.close()));
       const body = el('div', { class: 'insp-body' });
       this._body = body;
@@ -171,7 +172,7 @@
       // --- clip timing
       const sc = this.section('insp.clip', 'props');
       sc.append(this.range(t('insp.start'), +c.start.toFixed(2), 0, Math.max(600, Math.ceil(c.start + 60)), 0.01, (v) => this.live('start', () => { c.start = v; })));
-      if (c.kind === 'image' || c.kind === 'text') {
+      if (c.kind === 'image' || c.kind === 'text' || c.kind === 'overlay') {
         sc.append(this.range(t('insp.duration'), +core.clipDuration(c).toFixed(2), 0.2, 600, 0.1, (v) => this.live('dur', () => {
           c.out = c.in + v; c.fadeIn = Math.min(c.fadeIn, v); c.fadeOut = Math.min(c.fadeOut, v);
         })));
@@ -186,7 +187,7 @@
         c.transform = c.transform || { scale: 1, x: 0, y: 0, rot: 0 };
         const tf = () => c.transform;
         const setTf = (k) => (v) => { c.transform = Object.assign({}, c.transform, { [k]: v }); };
-        if (c.kind !== 'text') sv.append(this.select(t('insp.fit'), c.fit || 'contain', ['contain', 'cover', 'stretch'].map(v => ({ v, l: t('fit.' + v) })), (v) => this.now('fit', () => { c.fit = v; })));
+        if (c.kind !== 'text' && c.kind !== 'overlay') sv.append(this.select(t('insp.fit'), c.fit || 'contain', ['contain', 'cover', 'stretch'].map(v => ({ v, l: t('fit.' + v) })), (v) => this.now('fit', () => { c.fit = v; })));
         sv.append(this.kfRange(c, t('insp.scale'), 'scale', 10, 400, 1, (x) => x / 100, (v) => Math.round(v * 100), () => tf().scale == null ? 1 : +tf().scale, setTf('scale')));
         sv.append(this.kfRange(c, t('insp.posX'), 'x', -100, 100, 1, (x) => x / 100, (v) => Math.round(v * 100), () => +tf().x || 0, setTf('x')));
         sv.append(this.kfRange(c, t('insp.posY'), 'y', -100, 100, 1, (x) => x / 100, (v) => Math.round(v * 100), () => +tf().y || 0, setTf('y')));
@@ -199,8 +200,9 @@
         body.append(sv);
       }
 
-      // --- text
+      // --- text / overlay
       if (c.kind === 'text') body.append(this.textSection(c));
+      if (c.kind === 'overlay') body.append(this.overlaySection(c));
 
       // --- audio
       const hasA = c.kind === 'audio' || (c.kind === 'video' && m && m.hasAudio && !c.audioDetached);
@@ -254,6 +256,25 @@
       body.scrollTop = scrollTop;
     },
 
+    overlaySection(c) {
+      const def = core.OVERLAYS[c.overlay.type] || { params: [] };
+      const sec = this.section('ov.settings', def.icon);
+      sec.append(el('div', { class: 'muted-note', text: t('ovd.' + c.overlay.type) }));
+      const P = core.overlayParams(c);
+      const setP = (k, v) => { c.overlay = Object.assign({}, c.overlay, { params: Object.assign({}, c.overlay.params || {}, { [k]: v }) }); };
+      for (const pd of def.params) {
+        const label = t('p.' + pd.k), val = P[pd.k];
+        if (pd.t === 'range') sec.append(this.range(label, val, pd.min, pd.max, pd.step, (v) => this.live('ov' + pd.k, () => setP(pd.k, v))));
+        else if (pd.t === 'select') sec.append(this.segRow(label, val, pd.opts.map(o => ({ v: o, l: this.optLabel(pd, o) })), (v) => this.now('ov' + pd.k, () => setP(pd.k, v))));
+        else if (pd.t === 'color') sec.append(this.color(label, val, (v) => this.live('ov' + pd.k, () => setP(pd.k, v))));
+        else if (pd.t === 'check') sec.append(this.check(label, val, (v) => this.now('ov' + pd.k, () => setP(pd.k, v))));
+      }
+      const rb = el('button', { class: 'btn', type: 'button', text: t('insp.reset') });
+      rb.addEventListener('click', () => this.now('ov-reset', () => { c.overlay = Object.assign({}, c.overlay, { params: {} }); }));
+      sec.append(rb);
+      return sec;
+    },
+
     optLabel(pd, o) {
       if (typeof o === 'number') return pd.k === 'angle' ? o + '°' : pd.k === 'freq' ? o + ' Hz' : String(o);
       return tt('dir.' + o, tt('opt.' + o, o));
@@ -274,6 +295,7 @@
       fx.params = Object.assign(core.defaultParams(fx.type), fx.params || {});
       const setP = (k, v) => { fx.params = Object.assign({}, fx.params, { [k]: v }); };
       for (const pd of def.params) {
+        if (pd.t === 'head') { card.append(el('div', { class: 'fx-subhead', text: t('p.' + pd.k) })); continue; }
         const label = pd.label || t('p.' + pd.k);
         const val = fx.params[pd.k];
         if (fx.type === 'pixelate' && ['ax', 'ay', 'aw', 'ah'].includes(pd.k) && !fx.params.area) continue;
