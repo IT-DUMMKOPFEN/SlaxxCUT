@@ -256,6 +256,107 @@
       body.scrollTop = scrollTop;
     },
 
+    /**
+     * Move effect: picture of the clip with two frames – green = start, orange = end.
+     * Drag a frame to aim at an object, drag its corner (or use the mouse wheel) to zoom.
+     */
+    moveWidget(c, fx, i) {
+      const wrap = el('div', { class: 'move-w' });
+      const [aw, ah] = core.ASPECTS[S.project.settings.aspect] || [16, 9];
+      const CW = 264, CH = Math.round(CW * ah / aw);
+      const cv = el('canvas', { width: CW * 2, height: CH * 2, style: { width: CW + 'px', height: CH + 'px' } });
+      const g = cv.getContext('2d');
+      const m = c.mediaId ? core.mediaById(S.project, c.mediaId) : null;
+      // picture: current frame of this clip if the preview has it, else the media poster
+      let pic = null;
+      const ent = SC.program.pool && SC.program.pool.get(c.id);
+      if (ent && ent.el && ent.el.readyState >= 2 && ent.el.videoWidth) {
+        const tmp = document.createElement('canvas'); tmp.width = ent.el.videoWidth; tmp.height = ent.el.videoHeight;
+        try { tmp.getContext('2d').drawImage(ent.el, 0, 0); pic = tmp; } catch (e) { pic = null; }
+      }
+      const rt = m ? (S.runtime[m.id] || {}) : {};
+      const draw = () => {
+        const W = cv.width, H = cv.height;
+        g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+        if (pic) {
+          const iw = pic.naturalWidth || pic.width, ih = pic.naturalHeight || pic.height;
+          const k = Math.min(W / iw, H / ih), dw = iw * k, dh = ih * k;
+          g.drawImage(pic, (W - dw) / 2, (H - dh) / 2, dw, dh);
+        }
+        const mv = core.moveKeys(fx.params);
+        const box = (z, x, y, col, label) => {
+          const w = W / z, h = H / z, cx = W / 2 + x * W, cy = H / 2 + y * H;
+          g.strokeStyle = col; g.lineWidth = 3; g.strokeRect(cx - w / 2, cy - h / 2, w, h);
+          g.fillStyle = col; g.fillRect(cx + w / 2 - 12, cy + h / 2 - 12, 12, 12);
+          g.font = 'bold 20px sans-serif'; g.fillText(label, cx - w / 2 + 6, cy - h / 2 + 22);
+        };
+        box(mv.zA, mv.xA, mv.yA, '#3ddc84', t('p.h_start'));
+        box(mv.zB, mv.xB, mv.yB, '#ff9f1c', t('p.h_end'));
+      };
+      if (!pic && rt.poster) { const im = new Image(); im.onload = () => { pic = im; draw(); }; im.src = window.api.mediaUrl(rt.poster); }
+      draw();
+      const hit = (px, py) => { // which frame (B first: it is drawn on top), and corner or body
+        const mv = core.moveKeys(fx.params);
+        for (const [k, z, x, y] of [['B', mv.zB, mv.xB, mv.yB], ['A', mv.zA, mv.xA, mv.yA]]) {
+          const w = 1 / z, h = 1 / z, cx = 0.5 + x, cy = 0.5 + y;
+          const corner = Math.abs(px - (cx + w / 2)) < 0.05 && Math.abs(py - (cy + h / 2)) < 0.07;
+          if (corner) return { k, corner: true };
+          if (Math.abs(px - cx) <= w / 2 && Math.abs(py - cy) <= h / 2) return { k, corner: false };
+        }
+        return null;
+      };
+      const rel = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+      const setKeys = (k, vals) => this.live('fxmove' + i, () => {
+        const p = Object.assign({}, fx.params);
+        for (const [kk, v] of Object.entries(vals)) p[kk + k] = +(+v).toFixed(3);
+        fx.params = p;
+      });
+      cv.addEventListener('pointerdown', (e) => {
+        const [px, py] = rel(e);
+        const h = hit(px, py);
+        if (!h) return;
+        e.preventDefault(); cv.setPointerCapture(e.pointerId);
+        const p0 = Object.assign({}, fx.params);
+        const z0 = +p0['zoom' + h.k], x0 = +p0['x' + h.k], y0 = +p0['y' + h.k];
+        const mv = (ev) => {
+          const [qx, qy] = rel(ev);
+          if (h.corner) {
+            // corner: the frame keeps its top-left corner, size follows the mouse
+            const left = 0.5 + x0 - 0.5 / z0, top = 0.5 + y0 - 0.5 / z0;
+            const sz = Math.max(0.2, Math.min(1, Math.max(qx - left, qy - top)));
+            const z = 1 / sz;
+            setKeys(h.k, { zoom: z, x: left + sz / 2 - 0.5, y: top + sz / 2 - 0.5 });
+          } else setKeys(h.k, { x: x0 + (qx - px), y: y0 + (qy - py) });
+          draw();
+        };
+        const up = () => { cv.removeEventListener('pointermove', mv); cv.removeEventListener('pointerup', up); this.render(); };
+        cv.addEventListener('pointermove', mv); cv.addEventListener('pointerup', up);
+      });
+      cv.addEventListener('wheel', (e) => {
+        const [px, py] = rel(e);
+        const h = hit(px, py);
+        if (!h) return;
+        e.preventDefault();
+        const z = Math.max(1, Math.min(5, (+fx.params['zoom' + h.k] || 1) * (e.deltaY < 0 ? 1.06 : 1 / 1.06)));
+        setKeys(h.k, { zoom: z }); draw();
+        clearTimeout(this._wheelT); this._wheelT = setTimeout(() => this.render(), 400);
+      }, { passive: false });
+      const bt = el('div', { class: 'presets' });
+      const swap = el('button', { type: 'button', text: t('move.swap') });
+      swap.addEventListener('click', () => this.now('fxmove-swap' + i, () => {
+        const p = Object.assign({}, fx.params);
+        for (const k of ['zoom', 'x', 'y']) [p[k + 'A'], p[k + 'B']] = [p[k + 'B'], p[k + 'A']];
+        fx.params = p;
+      }));
+      const same = el('button', { type: 'button', text: t('move.same') });
+      same.addEventListener('click', () => this.now('fxmove-same' + i, () => {
+        const p = Object.assign({}, fx.params); p.zoomB = p.zoomA; p.xB = p.xA; p.yB = p.yA; fx.params = p;
+      }));
+      bt.append(swap, same);
+      wrap.append(cv, el('div', { class: 'muted-note', text: t('move.hint') }), bt);
+      return wrap;
+    },
+
     overlaySection(c) {
       const def = core.OVERLAYS[c.overlay.type] || { params: [] };
       const sec = this.section('ov.settings', def.icon);
@@ -294,6 +395,7 @@
       card.append(head);
       fx.params = Object.assign(core.defaultParams(fx.type), fx.params || {});
       const setP = (k, v) => { fx.params = Object.assign({}, fx.params, { [k]: v }); };
+      if (fx.type === 'move') card.append(this.moveWidget(c, fx, i));
       for (const pd of def.params) {
         if (pd.t === 'head') { card.append(el('div', { class: 'fx-subhead', text: t('p.' + pd.k) })); continue; }
         const label = pd.label || t('p.' + pd.k);

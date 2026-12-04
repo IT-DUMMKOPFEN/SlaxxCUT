@@ -176,13 +176,19 @@
     return m.duration;
   }
 
+  /**
+   * speed change keeps exactly the same piece of the film (in…out) – the clip gets longer or shorter
+   * and the following clips on the same track move along (ripple), so nothing of a cut part is lost
+   */
   function setSpeed(c, sp) {
-    const oldEnd = core.clipEnd(c);
+    const oldEnd = core.clipEnd(c), oldSp = c.speed || 1;
     c.speed = sp;
-    // keep inside neighbours
-    const next = clipsOn(c.trackId, new Set([c.id])).filter(o => o.start >= oldEnd - EPS).sort((a, b) => a.start - b.start)[0];
-    if (next && core.clipEnd(c) > next.start + EPS) c.out = c.in + (next.start - c.start) * sp;
-    c.out = Math.min(c.out, maxOut(c));
+    // keyframes stay on the same moment of the film
+    if (c.keys) for (const prop of Object.keys(c.keys)) for (const k of (c.keys[prop] || [])) k.t = +(k.t * oldSp / sp).toFixed(3);
+    const delta = core.clipEnd(c) - oldEnd;
+    if (Math.abs(delta) > EPS) {
+      for (const o of clipsOn(c.trackId, new Set([c.id]))) if (o.start >= oldEnd - EPS) o.start = Math.max(0, o.start + delta);
+    }
   }
 
   function detachAudio(c) {

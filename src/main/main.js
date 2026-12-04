@@ -309,7 +309,7 @@ async function runSmoke(w, outFile) {
         const b = SC.edit.placeMedia(m, S.project.tracks[1].id, 2, 2, 4);
         SC.edit.applyEffect(a, 'vintage'); SC.edit.applyEffect(a, 'vhs'); SC.edit.applyEffect(b, 'zoomIn'); SC.edit.applyEffect(b, 'glow');
         SC.edit.applyEffect(a, 'dehum'); SC.edit.applyEffect(b, 'eq3'); SC.edit.applyEffect(b, 'reverb');
-        SC.edit.applyEffect(b, 'shadow'); SC.edit.applyEffect(a, 'robot');
+        SC.edit.applyEffect(b, 'shadow'); SC.edit.applyEffect(a, 'robot'); SC.edit.applyEffect(a, 'move');
         const ov = SC.edit.makeOverlay({ start: 0, out: 4, trackId: S.project.tracks[0].id }, 'oldfilm'); S.project.clips.push(ov);
         const fs2 = SC.edit.makeOverlay({ start: 0, out: 4, trackId: S.project.tracks[2].id }, 'rain'); S.project.clips.push(fs2);
         SC.edit.applyTransition(a, 'out', 'wipe', 1, 'left'); SC.edit.applyTransition(b, 'in', 'wipe', 1, 'left');

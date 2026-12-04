@@ -19,6 +19,7 @@
     fullscreen: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
     select: '<path d="M5 3l14 8-6 1.5L10 19z" fill="currentColor" stroke-linejoin="round"/>',
     blade: '<path d="M2.8 20.2l7.4-7.4 1 1-7.4 7.4a.7.7 0 0 1-1-1z"/><path d="M11.4 11.6L21 3c-.4 4.6-3.2 9-7.8 10.4z" fill="currentColor" fill-opacity=".25"/>',
+    move: '<rect x="3" y="4" width="18" height="16" rx="2"/><rect x="11" y="9" width="7" height="5.5" rx="1" stroke-dasharray="2 1.5"/><path d="M6 15.5l4-3.5M10 12h-2.6M10 12v2.4"/>',
     heart: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 17s-4.5-2.6-4.5-5.6A2.3 2.3 0 0 1 12 10.2a2.3 2.3 0 0 1 4.5 1.2C16.5 14.4 12 17 12 17z" fill="currentColor" opacity=".45"/>',
     tstar: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 6.8l1.5 3.2 3.4.4-2.5 2.3.7 3.4-3.1-1.8-3.1 1.8.7-3.4-2.5-2.3 3.4-.4z" fill="currentColor" opacity=".45"/>',
     tsquare: '<rect x="3" y="4" width="18" height="16" rx="2"/><rect x="8.5" y="8.5" width="7" height="7" fill="currentColor" opacity=".45"/>',

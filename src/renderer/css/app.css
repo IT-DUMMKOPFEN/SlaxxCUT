@@ -303,6 +303,8 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px;
 .crop-box::after { content: ''; position: absolute; inset: 0; background: rgba(0,0,0,.45); pointer-events: none; }
 .crop-win { position: absolute; z-index: 1; border: 2px solid #ffd23f; box-shadow: 0 0 0 9999px rgba(0,0,0,.0); cursor: grab; background: transparent; outline: 9999px solid rgba(0,0,0,.5); }
 .crop-box::after { display: none; }
+.move-w { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 4px; }
+.move-w canvas { border-radius: 6px; box-shadow: inset 0 0 0 1px var(--line); cursor: move; touch-action: none; }
 .fx-subhead { font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent2); margin: 10px 0 2px; padding-top: 8px; border-top: 1px solid var(--line); }
 .clip.overlay { background: linear-gradient(180deg, #6d8fa8, #3f5d78); background-image: repeating-linear-gradient(115deg, rgba(255,255,255,.10) 0 2px, transparent 2px 9px), linear-gradient(180deg, #6d8fa8, #3f5d78); }
 .clip.sel { border-color: #fff; box-shadow: 0 0 0 2px var(--accent2), 0 0 14px var(--accent-glow); z-index: 3; }

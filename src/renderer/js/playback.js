@@ -192,11 +192,14 @@
         this.needsRender = true;
       }
       if (this.needsRender) { this.needsRender = false; this.render(); }
-      if (!this._lastGc || performance.now() - this._lastGc > 4000) {
+      if (!this._lastGc || performance.now() - this._lastGc > (this.playing ? 1000 : 4000)) {
         this._lastGc = performance.now();
         for (const [key, e] of this.pool) {
           const c = store.clipById(key.replace(/^afx_/, ''));
-          if (!c || Math.abs(c.start - S.playhead) > 30 && Math.abs(core.clipEnd(c) - S.playhead) > 30 && performance.now() - e.lastUse > 3000) this.release(key);
+          // while playing, pieces that are already over are unloaded quickly: every loaded video
+          // holds a decoder, and too many of them stall the next piece of a cut clip
+          const passed = this.playing && c && core.clipEnd(c) < S.playhead - 1.5 && performance.now() - e.lastUse > 1000;
+          if (!c || passed || Math.abs(c.start - S.playhead) > 30 && Math.abs(core.clipEnd(c) - S.playhead) > 30 && performance.now() - e.lastUse > 3000) this.release(key);
         }
       }
     }
@@ -255,6 +258,17 @@
       }
       this.lastBoxes = boxes;
       this.syncAudio(t, active);
+      // pre-roll: while playing, load and position the next pieces (e.g. the second half of a cut clip)
+      // a moment before they start, so the cut shows the right picture immediately
+      if (this.playing) {
+        for (const c of S.project.clips) {
+          if (c.kind !== 'video' || active.has(c.id) || c.start <= t || c.start > t + 1.2) continue;
+          const m = core.mediaById(S.project, c.mediaId);
+          if (!m || !m.hasVideo || m.isImage) continue;
+          const e = this.entry(c, m);
+          if (e.el.paused && !e.el.seeking && Math.abs(e.el.currentTime - c.in) > 0.05) { try { e.el.currentTime = c.in; } catch (err) { /* */ } }
+        }
+      }
       for (const [id, e] of this.pool) {
         if (!active.has(id) && !e.el.paused) { try { e.el.pause(); } catch (err) { /* */ } }
       }

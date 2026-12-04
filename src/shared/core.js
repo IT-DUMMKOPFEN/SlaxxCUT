@@ -140,6 +140,21 @@
   const DIR4 = ['lr', 'rl', 'tb', 'bt'];
   const EFFECTS = {
     // --- motion
+    move: {
+      cat: 'motion', icon: 'move', params: [
+        { k: 'h_start', t: 'head' },
+        { k: 'zoomA', t: 'range', min: 1, max: 5, step: 0.05, def: 1 },
+        { k: 'xA', t: 'range', min: -0.5, max: 0.5, step: 0.01, def: 0 },
+        { k: 'yA', t: 'range', min: -0.5, max: 0.5, step: 0.01, def: 0 },
+        { k: 'h_end', t: 'head' },
+        { k: 'zoomB', t: 'range', min: 1, max: 5, step: 0.05, def: 1.8 },
+        { k: 'xB', t: 'range', min: -0.5, max: 0.5, step: 0.01, def: 0 },
+        { k: 'yB', t: 'range', min: -0.5, max: 0.5, step: 0.01, def: 0 },
+        { k: 'h_motion', t: 'head' },
+        { k: 'ease', t: 'select', opts: ['smooth', 'linear', 'in', 'out'], def: 'smooth' },
+        { k: 'fill', t: 'check', def: true }
+      ]
+    },
     zoomIn: { cat: 'motion', icon: 'zoom-in', params: [{ k: 'amount', t: 'range', min: 0.05, max: 1, step: 0.05, def: 0.3 }] },
     zoomOut: { cat: 'motion', icon: 'zoom-out', params: [{ k: 'amount', t: 'range', min: 0.05, max: 1, step: 0.05, def: 0.3 }] },
     panScan: { cat: 'motion', icon: 'pan', params: [{ k: 'dir', t: 'select', opts: DIR4, def: 'lr' }, { k: 'zoom', t: 'range', min: 1.1, max: 2, step: 0.05, def: 1.3 }] },
@@ -410,7 +425,7 @@
 
   const isAudioEffect = (type) => !!EFFECTS[type] && AUDIO_CATS.includes(EFFECTS[type].cat) && !EFFECTS[type].action;
   const isRenderAudioEffect = (type) => !!EFFECTS[type] && !!EFFECTS[type].render;
-  const isMotionEffect = (type) => ['zoomIn', 'zoomOut', 'panScan', 'shake', 'parallax', 'pulse', 'spinSlow'].includes(type);
+  const isMotionEffect = (type) => ['move', 'zoomIn', 'zoomOut', 'panScan', 'shake', 'parallax', 'pulse', 'spinSlow'].includes(type);
   const GEO = ['mirror', 'rotate', 'crop'];
   const isGeoEffect = (type) => GEO.includes(type);
   /** effects processed per pixel (look + picture, except geometry) */
@@ -547,6 +562,13 @@
     return { w, h };
   }
 
+  /** start/end of the Move effect; with "fill" the window never leaves the picture (no black edges) */
+  function moveKeys(p) {
+    const zA = Math.max(1, +p.zoomA || 1), zB = Math.max(1, +p.zoomB || 1);
+    const lim = (v, z) => p.fill === false ? +v || 0 : Math.max(-(0.5 - 0.5 / z), Math.min(0.5 - 0.5 / z, +v || 0));
+    return { zA, zB, xA: lim(p.xA, zA), yA: lim(p.yA, zA), xB: lim(p.xB, zB), yB: lim(p.yB, zB) };
+  }
+
   /* ---------- motion effects → expressions in T (seconds since clip start) ---------- */
   function motionExpr(effect, D) {
     const p = fxParams(effect);
@@ -554,6 +576,13 @@
     const prog = 'clip(T/' + d + ',0,1)';
     const dv = (dir) => ({ lr: ['1', '0'], rl: ['-1', '0'], tb: ['0', '1'], bt: ['0', '-1'] }[dir] || ['1', '0']);
     switch (effect.type) {
+      case 'move': { // zoom + aim: (x, y) is the point of the picture that is brought to the centre
+        const e = { linear: prog, in: '(' + prog + ')*(' + prog + ')', out: '(1-(1-' + prog + ')*(1-' + prog + '))' }[p.ease] || '(' + prog + ')*(' + prog + ')*(3-2*' + prog + ')';
+        const mv = moveKeys(p);
+        const lerp = (a, b) => '(' + num(a) + '+' + num(b - a) + '*' + e + ')';
+        const s = lerp(mv.zA, mv.zB);
+        return { s, x: '-' + lerp(mv.xA, mv.xB) + '*' + s, y: '-' + lerp(mv.yA, mv.yB) + '*' + s };
+      }
       case 'zoomIn': return { s: '1+' + num(+p.amount) + '*' + prog, x: '0', y: '0' };
       case 'zoomOut': return { s: '1+' + num(+p.amount) + '*(1-' + prog + ')', x: '0', y: '0' };
       case 'panScan': {
@@ -1201,6 +1230,7 @@
   }
 
   return {
+    moveKeys,
     exportFrame,
     MAX_TRACKS, MIN_TRACKS, EPS, EXT, uid, hash, typeFromPath,
     newProject, newTrack, ASPECTS, SIZE_PRESETS, outputSize,

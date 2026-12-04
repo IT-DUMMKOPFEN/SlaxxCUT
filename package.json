@@ -1,7 +1,7 @@
 {
   "name": "slaxxcut",
   "productName": "SlaxxCUT",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "SlaxxCUT – modernes Videoschnittprogramm / modern video editor",
   "main": "src/main/main.js",
   "author": "IT-DUMMKOPFEN",
