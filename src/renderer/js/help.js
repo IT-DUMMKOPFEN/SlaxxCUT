@@ -117,11 +117,11 @@
         <h3>Exportieren</h3>
         <p>Klicke auf <b>Export</b> (<kbd>${mod}</kbd>+<kbd>E</kbd>). Oben wählst du:</p>
         <ul>
-          <li><b>Video</b>: MP4 oder MOV (H.264 klein, oder ProRes 422 für Profi-Schnitt), 16:9 / 4:3 / 9:16 / 1:1, 4K bis 360p, Qualität, Bilder/Sekunde, Encoder (Grafikkarte)</li>
+          <li><b>Video</b>: MP4 oder MOV (H.264 klein, oder ProRes 422 für Profi-Schnitt), 16:9 / 21:9 (Kino-Breitbild: 720p, 1080p, 2K, 4K) / 4:3 / 9:16 / 1:1, 4K bis 360p, Qualität, Bilder/Sekunde, Encoder (Grafikkarte)</li>
           <li><b>Nur Ton</b>: WAV (16/24 Bit), MP3 (128–320 kbit/s), FLAC, OGG oder M4A, 44,1 oder 48 kHz</li>
           <li><b>Einzelbild</b>: PNG in voller Qualität an der Abspielposition (auch über das Bild-Symbol in der Schnitt-Vorschau)</li>
         </ul>
-        <p><b>4:3 aus einem breiteren Bild</b>: Wählst du 4:3 und dein Projekt ist 16:9 (oder hochkant), erscheint der <b>4:3-Ausschnitt</b>. Schiebe den gelben Rahmen auf den Teil des Bildes, der zu sehen sein soll – oder klicke Links, Mitte oder Rechts.</p>
+        <p><b>4:3 oder 21:9 aus einem anderen Bildformat</b>: Wählst du 4:3 oder 21:9 und dein Projekt hat ein anderes Format (z. B. 16:9), erscheint der <b>Ausschnitt</b>. Bei 21:9 wählst du oben/Mitte/unten, bei 4:3 links/Mitte/rechts. Schiebe den gelben Rahmen auf den Teil des Bildes, der zu sehen sein soll – oder klicke Links, Mitte oder Rechts.</p>
         <p><b>Bereich</b>: alles, nur die ausgewählten Clips oder vom ersten bis zum letzten Marker. Optional wird die Lautheit für YouTube &amp; Co. normalisiert.</p>`],
       ['keys', 'Tastenkürzel', `
         <h3>Tastenkürzel</h3>
@@ -280,11 +280,11 @@
         <h3>Exporting</h3>
         <p>Click <b>Export</b> (<kbd>${modEn}</kbd>+<kbd>E</kbd>). At the top choose:</p>
         <ul>
-          <li><b>Video</b>: MP4 or MOV (H.264 small, or ProRes 422 for pro editing), 16:9 / 4:3 / 9:16 / 1:1, 4K to 360p, quality, frames/second, encoder (graphics card)</li>
+          <li><b>Video</b>: MP4 or MOV (H.264 small, or ProRes 422 for pro editing), 16:9 / 21:9 (cinema wide screen: 720p, 1080p, 2K, 4K) / 4:3 / 9:16 / 1:1, 4K to 360p, quality, frames/second, encoder (graphics card)</li>
           <li><b>Audio only</b>: WAV (16/24 bit), MP3 (128–320 kbit/s), FLAC, OGG or M4A, 44.1 or 48 kHz</li>
           <li><b>Still frame</b>: full-quality PNG at the playhead (also via the picture icon in the edit preview)</li>
         </ul>
-        <p><b>4:3 from a wider picture</b>: if you choose 4:3 and your project is 16:9 (or portrait), the <b>4:3 window</b> appears. Move the yellow frame onto the part of the picture that should be visible – or click Left, Centre or Right.</p>
+        <p><b>4:3 or 21:9 from another picture format</b>: if you choose 4:3 or 21:9 and your project has another format (e.g. 16:9), the <b>window</b> appears. For 21:9 you pick top/centre/bottom, for 4:3 left/centre/right. Move the yellow frame onto the part of the picture that should be visible – or click Left, Centre or Right.</p>
         <p><b>Range</b>: everything, only the selected clips or from the first to the last marker. Optionally the loudness is normalized for YouTube &amp; co.</p>`],
       ['keys', 'Keyboard shortcuts', `
         <h3>Keyboard shortcuts</h3>

@@ -59,7 +59,11 @@
     return { id: uid('trk'), name: 'Spur ' + (i + 1), muted: false, hidden: false, locked: false };
   }
 
-  const ASPECTS = { '16:9': [16, 9], '4:3': [4, 3], '9:16': [9, 16], '1:1': [1, 1] };
+  const ASPECTS = { '16:9': [16, 9], '21:9': [64, 27], '4:3': [4, 3], '9:16': [9, 16], '1:1': [1, 1] };
+  /** cinema wide screen: the usual ultra-wide sizes instead of an exact 21:9 calculation */
+  const WIDE_SIZES = { 720: [1720, 720], 1080: [2560, 1080], 1440: [3440, 1440], 2160: [5120, 2160] };
+  /** export sizes offered per aspect (21:9 only 720p … 4K) */
+  function sizePresets(aspect) { return aspect === '21:9' ? SIZE_PRESETS.filter(p => WIDE_SIZES[p.short]) : SIZE_PRESETS; }
   const SIZE_PRESETS = [
     { key: '4k', label: '4K', short: 2160 },
     { key: '2k', label: '2K', short: 1440 },
@@ -70,6 +74,7 @@
   ];
   function even(n) { n = Math.round(n); return n % 2 ? n + 1 : n; }
   function outputSize(aspect, short) {
+    if (aspect === '21:9' && WIDE_SIZES[short]) return { w: WIDE_SIZES[short][0], h: WIDE_SIZES[short][1] };
     const a = ASPECTS[aspect] || ASPECTS['16:9'];
     if (a[0] >= a[1]) return { w: even(short * a[0] / a[1]), h: even(short) };
     return { w: even(short), h: even(short * a[1] / a[0]) };
@@ -82,9 +87,9 @@
    */
   function exportFrame(projAspect, aspect, short, crop) {
     const out = outputSize(aspect, short);
-    const pa = ASPECTS[projAspect] || ASPECTS['16:9'], oa = ASPECTS[aspect] || pa;
-    const rp = pa[0] / pa[1], ro = oa[0] / oa[1];
-    if (aspect !== '4:3' || Math.abs(rp - ro) < 1e-3) return { w: out.w, h: out.h, rw: out.w, rh: out.h, crop: null };
+    const pa = ASPECTS[projAspect] || ASPECTS['16:9'];
+    const rp = pa[0] / pa[1], ro = out.w / out.h;
+    if ((aspect !== '4:3' && aspect !== '21:9') || projAspect === aspect || Math.abs(rp - ro) < 1e-3) return { w: out.w, h: out.h, rw: out.w, rh: out.h, crop: null };
     let rw, rh;
     if (rp > ro) { rh = out.h; rw = even(out.h * rp); } else { rw = out.w; rh = even(out.w / rp); }
     const cx = Math.max(0, Math.min(1, crop && crop.x != null ? +crop.x : 0.5)), cy = Math.max(0, Math.min(1, crop && crop.y != null ? +crop.y : 0.5));
@@ -1233,7 +1238,7 @@
     moveKeys,
     exportFrame,
     MAX_TRACKS, MIN_TRACKS, EPS, EXT, uid, hash, typeFromPath,
-    newProject, newTrack, ASPECTS, SIZE_PRESETS, outputSize,
+    newProject, newTrack, ASPECTS, SIZE_PRESETS, sizePresets, outputSize,
     clipDuration, clipEnd, projectDuration, mediaById, trackIndex, clipHasVideo, clipHasAudio,
     EFFECTS, EFFECT_CATS, AUDIO_CATS, TRANSITIONS, transDir, defaultParams, fxParams, colorOps, geoOf, geoSize,
     isColorEffect, isMotionEffect, isGeoEffect, isAudioEffect, isRenderAudioEffect, motionExpr,

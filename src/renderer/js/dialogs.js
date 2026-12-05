@@ -19,6 +19,7 @@
     st.kind = kind || prev.kind || (SC.app.mode === 'audio' ? 'audio' : 'video');
     st.aspect = p.settings.aspect; st.fps = p.settings.fps || 30;
     st.crop = Object.assign({ x: 0.5, y: 0.5 }, prev.crop || {});
+    if (!core.sizePresets(st.aspect).some(sp => sp.short === st.short)) st.short = 1080;
     // still of the current picture for choosing the 4:3 window
     let snap = null;
     try { SC.program.render(); snap = SC.program.canvas.toDataURL('image/jpeg', 0.8); } catch (e) { snap = null; }
@@ -105,7 +106,7 @@
         b.addEventListener('click', () => { if (horiz) st.crop.x = v; else st.crop.y = v; place(); });
         btns.append(b);
       }
-      wrap.append(box, btns, el('div', { class: 'muted-note', text: t('export.cropHint') }));
+      wrap.append(box, btns, el('div', { class: 'muted-note', text: t('export.cropHint').replace('{a}', st.aspect) }));
       return wrap;
     }
     function renderForm() {
@@ -123,10 +124,14 @@
           grid.append(el('label', { text: t('export.container') }), presets([{ v: 'mp4', l: 'MP4' }, { v: 'mov', l: 'MOV' }], st.vformat, (v) => { st.vformat = v; if (v === 'mp4') st.vcodec = 'h264'; st.path = st.path ? st.path.replace(/\.[^.\\/]+$/, '.' + ext()) : st.path; }));
           if (st.vformat === 'mov') grid.append(el('label', { text: t('export.codec') }), presets([{ v: 'h264', l: 'H.264', small: t('codec.h264') }, { v: 'prores', l: 'ProRes 422', small: t('codec.prores') }], st.vcodec, (v) => { st.vcodec = v; }));
         }
-        grid.append(el('label', { text: t('export.aspect') }), presets(Object.keys(core.ASPECTS).map(a => ({ v: a, l: a })), st.aspect, (v) => { st.aspect = v; }));
-        grid.append(el('label', { text: t('export.size') }), presets(core.SIZE_PRESETS.map(sp => { const o = core.outputSize(st.aspect, sp.short); return { v: sp.short, l: sp.label, small: o.w + '×' + o.h }; }), st.short, (v) => { st.short = +v; }));
+        grid.append(el('label', { text: t('export.aspect') }), presets(Object.keys(core.ASPECTS).map(a => ({ v: a, l: a })), st.aspect, (v) => {
+          st.aspect = v;
+          const ok = core.sizePresets(v);
+          if (!ok.some(sp => sp.short === st.short)) st.short = ok.reduce((b2, sp) => Math.abs(sp.short - st.short) < Math.abs(b2.short - st.short) ? sp : b2, ok[0]).short;
+        }));
+        grid.append(el('label', { text: t('export.size') }), presets(core.sizePresets(st.aspect).map(sp => { const o = core.outputSize(st.aspect, sp.short); return { v: sp.short, l: sp.label, small: o.w + '×' + o.h }; }), st.short, (v) => { st.short = +v; }));
         const fr = core.exportFrame(p.settings.aspect, st.aspect, st.short, st.crop);
-        if (fr.crop) grid.append(el('label', { text: t('export.crop') }), cropPicker(fr));
+        if (fr.crop) grid.append(el('label', { text: t('export.crop').replace('{a}', st.aspect) }), cropPicker(fr));
       }
       if (st.kind === 'video') {
         grid.append(el('label', { text: t('export.quality') }), selectEl(['low', 'medium', 'high', 'max'].map(q => ({ v: q, l: t((st.vcodec === 'prores' ? 'qp.' : 'q.') + q) })), st.quality, (v) => { st.quality = v; }));
