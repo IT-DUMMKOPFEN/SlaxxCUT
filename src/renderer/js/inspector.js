@@ -357,6 +357,19 @@
       return wrap;
     },
 
+    /** anonymize: note about the models, result and (re)calculate button */
+    anonWidget(c, fx) {
+      const w = el('div', { class: 'anon-w' });
+      w.append(el('div', { class: 'muted-note', text: t('anon.note') }));
+      const p = Object.assign(core.defaultParams('anonymize'), fx.params || {});
+      const fresh = fx.result && fx.result.hash === SC.edit.anonHash(p);
+      if (fx.result) w.append(el('div', { class: 'anon-res' + (fresh ? '' : ' stale'), text: (fresh ? t('anon.found') : t('anon.changed')).replace('{p}', fx.result.plates).replace('{f}', fx.result.faces) }));
+      const btn = el('button', { class: 'btn primary', type: 'button', text: fx.result ? t('anon.recalc') : t('anon.run') });
+      btn.addEventListener('click', () => SC.edit.anonymizeClip(c));
+      w.append(btn);
+      return w;
+    },
+
     overlaySection(c) {
       const def = core.OVERLAYS[c.overlay.type] || { params: [] };
       const sec = this.section('ov.settings', def.icon);
@@ -390,12 +403,13 @@
       head.append(b, en,
         iconBtn('up', 'insp.up', () => this.now('fx-up', () => { if (i > 0) { const a = c.effects; [a[i - 1], a[i]] = [a[i], a[i - 1]]; } })),
         iconBtn('down', 'insp.down', () => this.now('fx-down', () => { const a = c.effects; if (i < a.length - 1) { [a[i + 1], a[i]] = [a[i], a[i + 1]]; } })),
-        iconBtn('trash', 'insp.remove', () => this.now('fx-rm', () => { c.effects.splice(i, 1); }))
+        iconBtn('trash', 'insp.remove', () => this.now('fx-rm', () => { if (fx.type === 'anonymize') SC.edit.restoreAnonymized(c, fx); c.effects.splice(i, 1); }))
       );
       card.append(head);
       fx.params = Object.assign(core.defaultParams(fx.type), fx.params || {});
       const setP = (k, v) => { fx.params = Object.assign({}, fx.params, { [k]: v }); };
       if (fx.type === 'move') card.append(this.moveWidget(c, fx, i));
+      if (fx.type === 'anonymize') card.append(this.anonWidget(c, fx));
       for (const pd of def.params) {
         if (pd.t === 'head') { card.append(el('div', { class: 'fx-subhead', text: t('p.' + pd.k) })); continue; }
         const label = pd.label || t('p.' + pd.k);

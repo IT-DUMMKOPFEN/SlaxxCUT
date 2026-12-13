@@ -42,6 +42,7 @@ contextBridge.exposeInMainWorld('api', {
   clearCache: inv('cache:clear'),
   cacheSize: inv('cache:size'),
 
+  anonymizeMedia: (id, info, a, b, opt) => ipcRenderer.invoke('media:anonymize', id, info, a, b, opt),
   reverseMedia: inv('media:reverse'),
   stabilizeMedia: inv('media:stabilize'),
   freezeFrame: inv('media:freeze'),

@@ -194,6 +194,17 @@
     vhs: { cat: 'look', icon: 'vhs', params: [{ k: 'strength', t: 'range', min: 0.2, max: 1.5, step: 0.05, def: 1 }] },
     glow: { cat: 'look', icon: 'glow', params: [{ k: 'strength', t: 'range', min: 0.1, max: 1, step: 0.05, def: 0.6 }, { k: 'radius', t: 'range', min: 0.003, max: 0.05, step: 0.001, def: 0.015 }] },
     vignette: { cat: 'look', icon: 'vignette', params: [{ k: 'strength', t: 'range', min: 0.1, max: 1.5, step: 0.05, def: 0.8 }] },
+    anonymize: {
+      cat: 'image', icon: 'anon', ai: true, params: [
+        { k: 'plates', t: 'check', def: true },
+        { k: 'faces', t: 'check', def: true },
+        { k: 'style', t: 'select', opts: ['pixel', 'blur'], def: 'pixel' },
+        { k: 'strength', t: 'range', min: 0, max: 1, step: 0.05, def: 0.5 },
+        { k: 'margin', t: 'range', min: 0, max: 0.6, step: 0.05, def: 0.15 },
+        { k: 'accuracy', t: 'select', opts: ['fast', 'exact'], def: 'fast' },
+        { k: 'sensitivity', t: 'range', min: 0, max: 1, step: 0.05, def: 0.5 }
+      ]
+    },
     shadow: {
       cat: 'look', icon: 'shadow', params: [
         { k: 'h_light', t: 'head' },

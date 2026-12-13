@@ -282,6 +282,9 @@
     { name: 'Bitter', lic: 'SIL OFL 1.1', file: '/licenses/OFL-bitter.txt' },
     { name: 'Crimson Text', lic: 'SIL OFL 1.1', file: '/licenses/OFL-crimsontext.txt' },
     { name: 'Comic Relief', lic: 'SIL OFL 1.1', file: '/licenses/OFL-comicrelief.txt' },
+    { name: 'ONNX Runtime (onnxruntime-node)', lic: 'MIT', file: '/licenses/MIT-onnxruntime.txt', note: 'AI engine for “Anonymize” – https://onnxruntime.ai' },
+    { name: 'Number plate model (open-image-models, YOLOv9-t)', lic: 'MIT', file: '/licenses/MIT-open-image-models.txt', note: 'https://github.com/ankandrew/open-image-models – architecture: YOLOv9 (Wang, Yeh, Liao 2024, GPL-3.0)' },
+    { name: 'Face model YuNet (OpenCV Zoo)', lic: 'MIT', file: '/licenses/MIT-yunet.txt', note: 'https://github.com/opencv/opencv_zoo – face_detection_yunet_2023mar' },
     { name: 'electron-builder', lic: 'MIT', text: 'Used to build the installers. Copyright (c) 2015 Loopline Systems. MIT License.' }
   ];
   async function infoDialog() {

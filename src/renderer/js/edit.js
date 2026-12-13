@@ -320,12 +320,17 @@
 
   /* ---------------- async actions (render jobs / analysis) ---------------- */
   const t2 = (k) => SC.t(k);
-  function busy(label) {
+  function busy(label, onCancel) {
     const back = SC.ui.el('div', { class: 'busy-overlay' });
     const box = SC.ui.el('div', { class: 'busy-box' });
     const txt = SC.ui.el('div', { text: label });
     const bar = SC.ui.el('div', { class: 'progress' }, [SC.ui.el('div')]);
     box.append(SC.ui.el('div', { class: 'spinner' }), txt, bar);
+    if (onCancel) {
+      const cb = SC.ui.el('button', { class: 'btn', type: 'button', text: t2('dlg.cancel') });
+      cb.addEventListener('click', () => { cb.disabled = true; onCancel(); });
+      box.append(cb);
+    }
     back.append(box); document.body.append(back);
     return { set(k) { bar.firstChild.style.width = Math.round(k * 100) + '%'; }, close() { back.remove(); } };
   }
@@ -426,7 +431,57 @@
       case 'normalize': await normalizePeak(clips.length ? clips : P().clips); break;
       case 'match': await matchLoudness(clips.length ? clips : P().clips); break;
       case 'silence': if (c) await removeSilence(c); break;
+      case 'anonymize': for (const x of clips.filter(x => x.kind === 'video')) await anonymizeClip(x); break;
     }
+  }
+
+  /* ---------------- anonymize (AI: number plates + faces) ---------------- */
+  const anonHash = (p) => JSON.stringify([p.plates, p.faces, p.style, p.strength, p.margin, p.accuracy, p.sensitivity]);
+  /**
+   * Runs the detection on the ORIGINAL film piece of the clip and swaps in the covered file.
+   * The original stays known in fx.src, so settings can be changed and recalculated, and removing
+   * the effect brings the original back (also for single pieces of a cut clip).
+   */
+  async function anonymizeClip(c0) {
+    let c = store.clipById(c0.id) || c0;
+    if (c.kind !== 'video') { SC.ui.toast(t2('toast.onlyMovie')); return; }
+    let fx = (c.effects || []).find(e => e.type === 'anonymize');
+    if (!fx) {
+      store.change('anon-add', () => { const cc = store.clipById(c.id); cc.effects = (cc.effects || []).concat([{ type: 'anonymize', params: core.defaultParams('anonymize') }]); });
+      c = store.clipById(c.id); fx = c.effects.find(e => e.type === 'anonymize');
+    }
+    const p = Object.assign(core.defaultParams('anonymize'), fx.params || {});
+    if (!p.plates && !p.faces) { SC.ui.toast(t2('anon.nothing')); return; }
+    const srcMediaId = fx.src ? fx.src.mediaId : c.mediaId;
+    const base = fx.src ? fx.src.in : 0;
+    const oin = base + c.in, oout = base + c.out;
+    const m = core.mediaById(P(), srcMediaId);
+    if (!m || m.isImage) { SC.ui.toast(t2('toast.onlyMovie')); return; }
+    const jobId = core.uid('job');
+    const b = busy(t2('busy.anonymize'), () => window.api.cancelJob(jobId));
+    const off = window.api.onJobProgress((id, k) => { if (id === jobId) b.set(k); });
+    try {
+      const info = { path: m.path, width: m.width, height: m.height, fps: m.fps, hasVideo: true, hasAudio: m.hasAudio, isImage: false, duration: m.duration };
+      const res = await window.api.anonymizeMedia(jobId, info, oin, oout, p);
+      const nm = await addDerivedMedia(res.path, true);
+      if (!nm) return;
+      store.change('anonymize', () => {
+        const cc = store.clipById(c.id);
+        if (!cc) return;
+        const f = (cc.effects || []).find(e => e.type === 'anonymize');
+        cc.mediaId = nm.id; cc.in = 0; cc.out = nm.duration || (oout - oin);
+        if (f) { f.src = { mediaId: srcMediaId, in: oin, out: oout }; f.result = { plates: res.counts.plates, faces: res.counts.faces, hash: anonHash(p) }; }
+      });
+      SC.ui.toast(t2('anon.done').replace('{p}', res.counts.plates).replace('{f}', res.counts.faces), 'ok');
+      if (SC.inspector && SC.inspector.render) SC.inspector.render();
+    } catch (e) {
+      if (String(e.message || e).indexOf('CANCELLED') < 0) SC.ui.toast(t2('anon.failed') + ' ' + String(e.message || e), 'error');
+    } finally { off(); b.close(); }
+  }
+  /** effect removed: back to the original film piece */
+  function restoreAnonymized(c, fx) {
+    if (!fx || !fx.src) return;
+    c.mediaId = fx.src.mediaId; c.in = fx.src.in + c.in; c.out = fx.src.in + c.out;
   }
 
   /* ---------------- keyframes ---------------- */
@@ -471,6 +526,7 @@
 
   SC.edit = {
     runAction, deriveClip, freezeFrame, normalizePeak, removeSilence, keyAt, setKey, removeKey, clearKeys, addMarker, isolate, MARKER_COLORS,
+    anonymizeClip, restoreAnonymized, anonHash,
     makeClip, makeText, makeOverlay, clearRange, findFreeTrack, isFree, overlaps, addTrack, placeMedia, appendMedia, split, remove, rippleDelete,
     maxOut, setSpeed, detachAudio, applyEffect, applyTransition, removeTransition, matchLoudness, duplicate, copy, paste, clipsOn, hasVisual, hasAudioClip
   };

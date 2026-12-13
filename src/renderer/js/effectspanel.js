@@ -4,7 +4,7 @@
   const { el, $ } = SC.ui;
   const core = SC.core;
   const t = (k) => SC.t(k);
-  const ASYNC = ['reverse', 'freeze', 'stabilize', 'normalize', 'match', 'silence'];
+  const ASYNC = ['reverse', 'freeze', 'stabilize', 'normalize', 'match', 'silence', 'anonymize'];
 
   let fxSearch = '', trSearch = '';
 

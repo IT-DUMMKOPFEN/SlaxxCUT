@@ -236,6 +236,12 @@ function setupIpc() {
   ipcMain.handle('audio:render', (e, id, job) => ff.renderAudio(job, afxDir(), prog(id), spawnReg(id)).finally(() => jobProcs.delete(id)));
   ipcMain.handle('audio:levels', (e, file, start, dur) => ff.audioLevels(file, start, dur));
   ipcMain.handle('audio:silence', (e, file, start, dur, th, min) => ff.detectSilence(file, start, dur, th, min));
+  // anonymize (AI: number plates + faces). Several processes per job → cancel kills all of them
+  ipcMain.handle('media:anonymize', (e, id, info, start, end, opt) => {
+    const procs = [];
+    jobProcs.set(id, { kill: () => procs.forEach(p => { try { p.kill('SIGKILL'); } catch (err) { /* */ } }) });
+    return require('./anonymize').anonymize(info, start, end, opt, docsDir('Berechnet'), modelsDir(), prog(id), (p) => procs.push(p)).finally(() => jobProcs.delete(id));
+  });
   ipcMain.handle('job:cancel', (e, id) => { const pr = jobProcs.get(id); if (pr) try { pr.kill('SIGKILL'); } catch (err) { /* */ } return true; });
   ipcMain.handle('mic:access', async () => {
     if (process.platform !== 'darwin') return true;
@@ -278,6 +284,7 @@ function setupIpc() {
 }
 
 /* ---------------- automated smoke test (CI only, SLAXX_SMOKE=<result.json>) ---------------- */
+function modelsDir() { return path.join(app.getAppPath().replace(/app\.asar$/, 'app.asar.unpacked'), 'models'); }
 async function runSmoke(w, outFile) {
   const result = { ok: false, steps: [] };
   const finish = () => { try { fs.writeFileSync(outFile, JSON.stringify(result, null, 2)); } catch (e) { /* */ } forceClose = true; app.exit(result.ok ? 0 : 1); };
@@ -340,7 +347,18 @@ async function runSmoke(w, outFile) {
     result.exportSize = st.size; result.exportDuration = pr.duration;
     const pw = await ff.probe(out.replace(/mp4$/, 'wav')), pm = await ff.probe(out.replace(/mp4$/, 'mov'));
     result.wavDuration = pw.duration; result.movDuration = pm.duration;
-    result.ok = st.size > 1000 && Math.abs(pr.duration - 4) < 0.3 && Math.abs(pw.duration - 4) < 0.3 && Math.abs(pm.duration - 4) < 0.3 && rr.pixel.some(v => v > 10) && !rr.errors.length;
+    // AI anonymizer: models load and the whole pipeline (analysis → cover → encode) runs
+    let anonOk = false;
+    try {
+      const an = require('./anonymize');
+      result.anonSelfTest = await an.selfTest(modelsDir());
+      const info = await ff.probe(vid);
+      const ar = await an.anonymize(info, 0.5, 2.5, { plates: true, faces: true, style: 'blur', accuracy: 'fast' }, dir, modelsDir(), () => {}, () => {});
+      const pa = await ff.probe(ar.path);
+      result.anonDuration = pa.duration;
+      anonOk = Math.abs(pa.duration - 2) < 0.3;
+    } catch (e) { result.anonError = String(e && e.stack || e); }
+    result.ok = anonOk && st.size > 1000 && Math.abs(pr.duration - 4) < 0.3 && Math.abs(pw.duration - 4) < 0.3 && Math.abs(pm.duration - 4) < 0.3 && rr.pixel.some(v => v > 10) && !rr.errors.length;
   } catch (e) { result.error = String(e && e.stack || e); }
   finish();
 }

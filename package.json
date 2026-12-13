@@ -1,7 +1,7 @@
 {
   "name": "slaxxcut",
   "productName": "SlaxxCUT",
-  "version": "2.1.2",
+  "version": "2.2.0",
   "description": "SlaxxCUT – modernes Videoschnittprogramm / modern video editor",
   "main": "src/main/main.js",
   "author": "IT-DUMMKOPFEN",
@@ -18,7 +18,8 @@
     "dist:linux": "electron-builder --linux AppImage --x64"
   },
   "dependencies": {
-    "ffmpeg-static": "^5.2.0"
+    "ffmpeg-static": "^5.2.0",
+    "onnxruntime-node": "1.31.1"
   },
   "devDependencies": {
     "electron": "^37.0.0",
@@ -37,10 +38,17 @@
       "licenses/**/*",
       "LICENSE",
       "package.json",
-      "node_modules/ffmpeg-static/**/*"
+      "node_modules/ffmpeg-static/**/*",
+      "models/**/*",
+      "node_modules/onnxruntime-node/**/*",
+      "node_modules/onnxruntime-common/**/*",
+      "!node_modules/onnxruntime-node/script/**",
+      "!node_modules/onnxruntime-node/lib/**"
     ],
     "asarUnpack": [
-      "node_modules/ffmpeg-static/**/*"
+      "node_modules/ffmpeg-static/**/*",
+      "models/**/*",
+      "node_modules/onnxruntime-node/**/*"
     ],
     "fileAssociations": [
       {
@@ -57,11 +65,23 @@
       "gatekeeperAssess": false,
       "extendInfo": {
         "NSMicrophoneUsageDescription": "SlaxxCUT braucht das Mikrofon für Sprachaufnahmen. / SlaxxCUT needs the microphone to record voice-overs."
-      }
+      },
+      "files": [
+        "!node_modules/onnxruntime-node/bin/napi-v6/linux/**",
+        "!node_modules/onnxruntime-node/bin/napi-v6/win32/**",
+        "!node_modules/onnxruntime-node/bin/napi-v6/darwin/x64/**",
+        "!node_modules/onnxruntime-node/bin/napi-v6/darwin/arm64/libonnxruntime.1.31.1.dylib"
+      ]
     },
     "win": {
       "icon": "build/icon.png",
-      "artifactName": "SlaxxCUT-${version}-Windows-${arch}-${target}.${ext}"
+      "artifactName": "SlaxxCUT-${version}-Windows-${arch}-${target}.${ext}",
+      "files": [
+        "!node_modules/onnxruntime-node/bin/napi-v6/linux/**",
+        "!node_modules/onnxruntime-node/bin/napi-v6/darwin/**",
+        "!node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**",
+        "!node_modules/onnxruntime-node/bin/napi-v6/win32/x64/dxcompiler.dll"
+      ]
     },
     "nsis": {
       "oneClick": false,
@@ -78,7 +98,12 @@
       "executableArgs": [
         "--no-sandbox"
       ],
-      "artifactName": "SlaxxCUT-${version}-Linux-${arch}.${ext}"
+      "artifactName": "SlaxxCUT-${version}-Linux-${arch}.${ext}",
+      "files": [
+        "!node_modules/onnxruntime-node/bin/napi-v6/win32/**",
+        "!node_modules/onnxruntime-node/bin/napi-v6/darwin/**",
+        "!node_modules/onnxruntime-node/bin/napi-v6/linux/arm64/**"
+      ]
     }
   }
 }
