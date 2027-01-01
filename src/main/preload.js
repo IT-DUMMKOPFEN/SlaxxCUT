@@ -32,6 +32,10 @@ contextBridge.exposeInMainWorld('api', {
   autosaveRead: inv('autosave:read'),
   autosaveClear: inv('autosave:clear'),
 
+  backupWrite: inv('backup:write'),
+  backupList: inv('backup:list'),
+  backupRead: inv('backup:read'),
+
   probe: inv('media:probe'),
   proxy: inv('media:proxy'),
   onProxyProgress: on('proxy:progress'),
@@ -49,6 +53,8 @@ contextBridge.exposeInMainWorld('api', {
   renderAudio: inv('audio:render'),
   audioLevels: inv('audio:levels'),
   detectSilence: inv('audio:silence'),
+  detectScenes: inv('video:scenes'),
+  detectBeats: inv('audio:beats'),
   cancelJob: inv('job:cancel'),
   onJobProgress: on('job:progress'),
   micAccess: inv('mic:access'),

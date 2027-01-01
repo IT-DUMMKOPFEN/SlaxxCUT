@@ -87,7 +87,7 @@
         return x;
       };
       const files = el('div', { class: 'file-btns' });
-      files.append(fb('newFile', 'btn.new', 'tool.new', 'new'), fb('open', 'btn.open', 'tool.open', 'open'), fb('save', 'btn.save', 'tool.save', 'save'));
+      files.append(fb('newFile', 'btn.new', 'tool.new', 'new'), fb('open', 'btn.open', 'tool.open', 'open'), this.recentBtn(), fb('save', 'btn.save', 'tool.save', 'save'));
       r.append(files, this.modeSw);
       this.langBtn = el('button', { class: 'ibtn lang-btn', 'data-tip': 'tip.lang', type: 'button' });
       this.langBtn.innerHTML = SC.icon('globe') + '<span>' + (SC.i18n.lang || 'de').toUpperCase() + '</span>';
@@ -98,6 +98,23 @@
         iconBtn('help', 'tip.help', () => SC.help.open()),
         iconBtn('info', 'tip.info', () => SC.dialogs.infoDialog()));
     },
+    /** small arrow next to "Load": recent projects and backup versions */
+    recentBtn() {
+      const b = iconBtn('chevron', 'tip.recent', async () => {
+        const r = b.getBoundingClientRect();
+        const list = (S.settings.recent || []).slice(0, 10);
+        const ok = await Promise.all(list.map(f => window.api.exists(f)));
+        const dir = (f) => SC.ui.basename(f.replace(/[\\/][^\\/]*$/, ''));
+        const items = list.map((f, i) => ({ label: SC.ui.basename(f).replace(/\.slaxxcut$/i, '') + '  (' + dir(f) + ')', icon: 'open', disabled: !ok[i], action: () => this.openProject(f) }));
+        if (!items.length) items.push({ label: t('recent.none'), disabled: true });
+        items.push('-', { label: t('backup.menu'), icon: 'history', action: () => SC.dialogs.backupsDialog() });
+        if (list.length) items.push({ label: t('recent.clear'), icon: 'trash', action: () => this.saveSettings({ recent: [] }) });
+        SC.ui.contextMenu(r.left, r.bottom + 4, items);
+      });
+      b.classList.add('recent-btn');
+      return b;
+    },
+    addRecent(f) { this.saveSettings({ recent: [f].concat((S.settings.recent || []).filter(x => x !== f)).slice(0, 10) }); },
     buildTabs() {
       const tabs = $('#leftTabs');
       tabs.addEventListener('click', (e) => {
@@ -157,8 +174,8 @@
         b('split', 'tool.split', 'split'), b('trash', 'tool.delete', 'delete'), b('ripple', 'tool.ripple', 'ripple'), el('div', { class: 'sep' }),
         this.undoBtn, this.redoBtn, el('div', { class: 'sep' }),
         b('copy', 'tool.copy', 'copy'), b('paste', 'tool.paste', 'paste'), b('duplicate', 'tool.duplicate', 'duplicate'), el('div', { class: 'sep' }),
-        b('detach', 'tool.detach', 'detach'), b('props', 'tool.props', 'props'), b('marker', 'tool.marker', 'marker'), el('div', { class: 'sep' }),
-        this.snapBtn, el('div', { class: 'sep' }),
+        b('detach', 'tool.detach', 'detach'), this.linkBtn = b('link', 'tool.link', 'link-toggle'), b('props', 'tool.props', 'props'), b('marker', 'tool.marker', 'marker'), el('div', { class: 'sep' }),
+        this.snapBtn, this.rippleBtn = b('rippleTrim', 'tool.rippleTrim', 'ripple-trim'), el('div', { class: 'sep' }),
         b('zoomOut', 'tool.zoomOut', 'zoom-out'), this.zoomSlider, b('zoomIn', 'tool.zoomIn', 'zoom-in'), b('zoomFit', 'tool.zoomFit', 'zoom-fit'), el('div', { class: 'sep' }),
         b('plus', 'tool.addTrack', 'add-track'), b('minus', 'tool.removeTrack', 'remove-track'),
         el('div', { class: 'spacer' }),
@@ -175,6 +192,9 @@
       this.toolSel.classList.toggle('active', S.tool === 'select');
       this.toolBlade.classList.toggle('active', S.tool === 'blade');
       this.snapBtn.classList.toggle('active', !!S.snap);
+      this.rippleBtn.classList.toggle('active', !!S.settings.rippleTrim);
+      const sl = store.selectedClips();
+      this.linkBtn.classList.toggle('active', sl.length > 0 && !!sl[0].group);
       this.undoBtn.disabled = !store.canUndo();
       this.redoBtn.disabled = !store.canRedo();
       if (SC.timeline.scroll) SC.timeline.scroll.classList.toggle('blade', S.tool === 'blade');
@@ -194,7 +214,7 @@
           let list = store.selectedClips().filter(c => S.playhead > c.start && S.playhead < core.clipEnd(c));
           if (!list.length) list = S.project.clips.filter(c => c.trackId === S.selectedTrack && S.playhead > c.start && S.playhead < core.clipEnd(c));
           if (!list.length) break;
-          store.change('split', () => { for (const c of list) edit.split(c, S.playhead); });
+          store.change('split', () => { for (const c of list) edit.splitLinked(c, S.playhead); });
           break;
         }
         case 'delete': if (sel.size) { store.change('delete', () => edit.remove(sel)); store.select([]); } else toast(t('toast.noSel')); break;
@@ -202,6 +222,22 @@
         case 'copy': if (sel.size) { edit.copy(sel); toast(t('toast.copied')); } break;
         case 'paste': { let ids = []; store.change('paste', () => { ids = edit.paste(S.playhead); }); store.select(ids); break; }
         case 'duplicate': if (sel.size) { let ids = []; store.change('dup', () => { ids = edit.duplicate(sel); }); store.select(ids); } break;
+        case 'link': {
+          let ok = false;
+          store.change('link', () => { ok = edit.link(sel); });
+          toast(t(ok ? 'toast.linked' : 'toast.linkNeed'), ok ? 'ok' : ''); break;
+        }
+        case 'unlink': { let n = 0; store.change('unlink', () => { n = edit.unlink(sel); }); toast(t(n ? 'toast.unlinked' : 'toast.notLinked'), n ? 'ok' : ''); break; }
+        case 'link-toggle': { const l = store.selectedClips(); this.cmd(l.length && l[0].group && l.every(c => c.group === l[0].group) ? 'unlink' : 'link'); return; }
+        case 'ripple-trim': this.saveSettings({ rippleTrim: !S.settings.rippleTrim }); toast(t(S.settings.rippleTrim ? 'toast.rippleOn' : 'toast.rippleOff')); break;
+        case 'copy-fx': { const l = store.selectedClips(); if (!l.length) { toast(t('toast.noSel')); break; } edit.copyLook(l[0]); toast(t('toast.fxCopied'), 'ok'); break; }
+        case 'paste-fx': SC.dialogs.pasteFxDialog(); break;
+        case 'cut-prev': case 'cut-next': {
+          const pts = edit.cutPoints();
+          const at = name === 'cut-prev' ? pts.reverse().find(x => x < S.playhead - 0.01) : pts.find(x => x > S.playhead + 0.01);
+          if (at != null) { SC.program.pause(); SC.program.seek(at); }
+          break;
+        }
         case 'detach': {
           const list = store.selectedClips().filter(c => c.kind === 'video');
           if (!list.length) { toast(t('toast.noSel')); break; }
@@ -259,6 +295,7 @@
         const fps = S.project.settings.fps || 30;
         const src = SC.activeMonitor === 'source' && SC.source.media;
         let handled = true;
+        if (mod && e.altKey && (e.code === 'KeyC' || e.code === 'KeyV')) { e.preventDefault(); e.stopPropagation(); this.cmd(e.code === 'KeyC' ? 'copy-fx' : 'paste-fx'); return; }
         if (mod && isMac && ['z', 'y', 'x', 'c', 'v', 'a'].includes(k.toLowerCase())) return; // handled by the macOS Edit menu
         if (mod) {
           switch (k.toLowerCase()) {
@@ -286,6 +323,10 @@
             case 'Tab': this.cmd('mode-toggle'); break;
             case 'ArrowLeft': if (e.altKey) { this.cmd('marker-prev'); break; } if (src) SC.source.step(e.shiftKey ? -fps : -1); else { SC.program.pause(); SC.program.seek(S.playhead - (e.shiftKey ? 1 : 1 / fps)); } break;
             case 'ArrowRight': if (e.altKey) { this.cmd('marker-next'); break; } if (src) SC.source.step(e.shiftKey ? fps : 1); else { SC.program.pause(); SC.program.seek(S.playhead + (e.shiftKey ? 1 : 1 / fps)); } break;
+            case 'ArrowUp': this.cmd('cut-prev'); break;
+            case 'ArrowDown': this.cmd('cut-next'); break;
+            case 'g': case 'G': this.cmd(e.shiftKey ? 'unlink' : 'link'); break;
+            case 'r': case 'R': this.cmd('ripple-trim'); break;
             case 'Home': if (src) SC.source.seek(0); else SC.program.seek(0); break;
             case 'End': if (src) SC.source.seek(SC.source.duration()); else SC.program.seek(core.projectDuration(S.project)); break;
             case 'i': case 'I': SC.source.mark('in'); break;
@@ -326,7 +367,7 @@
     /* ---------------- project files ---------------- */
     serialize() {
       const p = JSON.parse(JSON.stringify(S.project));
-      p.app = 'SlaxxCUT'; p.version = 1; p.savedAt = new Date().toISOString();
+      p.app = 'SlaxxCUT'; p.version = 3; p.savedAt = new Date().toISOString();
       return JSON.stringify(p, null, 1);
     },
     async confirmDiscard() {
@@ -352,6 +393,7 @@
       try {
         const p = JSON.parse(await window.api.readFile(file));
         this.loadProjectObject(p, file);
+        this.addRecent(file);
       } catch (e) { toast(String(e.message || e), 'error'); }
     },
     loadProjectObject(p, file) {
@@ -360,6 +402,7 @@
       p.markers = p.markers || [];
       p.settings = Object.assign({ aspect: '16:9', fps: 30 }, p.settings || {});
       if (!p.tracks.length) p.tracks.push(core.newTrack(0));
+      if (!(p.version >= 3)) core.linkDetached(p);
       p.tracks = p.tracks.slice(0, core.MAX_TRACKS);
       if (file) p.name = SC.ui.basename(file).replace(/\.slaxxcut$/i, '');
       SC.program.pause(); SC.program.releaseAll();
@@ -378,7 +421,10 @@
       }
       S.project.name = SC.ui.basename(file).replace(/\.slaxxcut$/i, '');
       try {
-        await window.api.writeFile(file, this.serialize());
+        const data = this.serialize();
+        await window.api.writeFile(file, data);
+        this.addRecent(file);
+        this.backup(data, file);
         S.projectPath = file; S.dirty = false;
         store.emit('dirty');
         window.api.autosaveClear();
@@ -390,6 +436,23 @@
       if (!S.settings.autosave || !S.dirty || (!S.project.clips.length && !S.project.media.length)) return;
       const data = JSON.stringify({ path: S.projectPath, time: Date.now(), project: JSON.parse(this.serialize()) });
       window.api.autosaveWrite(data);
+      if (Date.now() - (this.lastBackup || 0) > 5 * 60000) this.backup();
+    },
+    /** backup version (own file with date, main process keeps the newest 20 per project) */
+    backup(data, file) {
+      if (!S.settings.autosave || (!S.project.clips.length && !S.project.media.length)) return Promise.resolve();
+      this.lastBackup = Date.now();
+      const id = file || S.projectPath || (S.unsavedId = S.unsavedId || core.uid('prj'));
+      return window.api.backupWrite(id, { name: S.project.name, path: file || S.projectPath || null }, data || this.serialize());
+    },
+    async restoreBackup(key, name) {
+      const o = JSON.parse(await window.api.backupRead(key, name));
+      if (S.dirty) await this.backup(); // the present state can be fetched back, too
+      this.loadProjectObject(o.project, null);
+      S.projectPath = o.path || null;
+      S.project.name = o.name || S.project.name;
+      S.dirty = true; store.emit('dirty');
+      toast(t('backup.restored'), 'ok');
     },
     async checkRestore() {
       const raw = await window.api.autosaveRead();

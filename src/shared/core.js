@@ -49,7 +49,7 @@
     const tracks = [];
     for (let i = 0; i < 4; i++) tracks.push(newTrack(i));
     return {
-      app: 'SlaxxCUT', version: 2,
+      app: 'SlaxxCUT', version: 3,
       name: 'Unbenannt',
       settings: { aspect: '16:9', fps: 30 },
       media: [], tracks, clips: [], markers: [], noiseProfile: null
@@ -102,6 +102,14 @@
     let d = 0;
     for (const c of p.clips) d = Math.max(d, clipEnd(c));
     return d;
+  }
+  /** projects from before 2.3: sound that was detached and still sits under its picture gets linked with it */
+  function linkDetached(p) {
+    for (const v of p.clips) {
+      if (v.kind !== 'video' || !v.audioDetached || v.group) continue;
+      const a = p.clips.find(x => x.kind === 'audio' && !x.group && x.mediaId === v.mediaId && Math.abs(x.start - v.start) < 0.02 && Math.abs(x.in - v.in) < 0.02 && Math.abs(clipEnd(x) - clipEnd(v)) < 0.02);
+      if (a) { a.group = v.group = uid('grp'); a.av = v.av = uid('av'); }
+    }
   }
   function mediaById(p, id) { return p.media.find(m => m.id === id) || null; }
   function trackIndex(p, trackId) { return p.tracks.findIndex(t => t.id === trackId); }
@@ -1254,7 +1262,7 @@
     EFFECTS, EFFECT_CATS, AUDIO_CATS, TRANSITIONS, transDir, defaultParams, fxParams, colorOps, geoOf, geoSize,
     isColorEffect, isMotionEffect, isGeoEffect, isAudioEffect, isRenderAudioEffect, motionExpr,
     KEY_PROPS, keyList, keyExpr, keyValueAt,
-    neighbors, transWindows, maxTransDur, maskS, maskCodes, MASK_EDGE, MASK_TRANSITIONS,
+    linkDetached, neighbors, transWindows, maxTransDur, maskS, maskCodes, MASK_EDGE, MASK_TRANSITIONS,
     TEXT_TEMPLATES, TEXT_ANIMS, textScroll, OVERLAYS, overlayParams, overlayParts,
     planVisual, planClip, planClipLayers, planAudio, evalLayer, sourceTime, rampValue,
     impulseResponse, audioLiveChain, audioRenderChain, audioRenderJob, atempoChain,

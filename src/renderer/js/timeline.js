@@ -162,6 +162,7 @@
         for (let i = 0; i < Math.min(5, fxs.length); i++) dots.append(el('i'));
         lab.append(dots);
       }
+      if (c.group) lab.prepend(el('span', { class: 'link-ic', html: SC.icon('link') }));
       e.append(lab);
       if (c.muted || c.audioDetached) {
         if (c.kind === 'video' && m && m.hasAudio) e.append(el('span', { class: 'muted-ic', html: SC.icon('speakerOff') }));
@@ -253,6 +254,7 @@
         const x = Math.round((m.t - t0) * S.zoom) + 0.5;
         if (x < -10 || x > w + 10) continue;
         ctx.fillStyle = m.color || '#ffb547';
+        if (m.beat) { ctx.fillRect(x - 1, h - 9, 2, 9); continue; }
         ctx.beginPath(); ctx.moveTo(x - 5, 0); ctx.lineTo(x + 5, 0); ctx.lineTo(x + 5, 9); ctx.lineTo(x, 14); ctx.lineTo(x - 5, 9); ctx.closePath(); ctx.fill();
         if (m.label) { ctx.fillStyle = col2; ctx.fillText(m.label, x + 8, h - 13); }
       }
@@ -261,12 +263,13 @@
     drawMarkerLines() {
       if (!this.markerLayer) { this.markerLayer = el('div', { class: 'marker-layer' }); this.content.append(this.markerLayer); }
       this.markerLayer.innerHTML = '';
-      for (const m of (S.project.markers || [])) this.markerLayer.append(el('div', { class: 'marker-line', style: { left: this.x(m.t) + 'px', background: m.color || '#ffb547' } }));
+      for (const m of (S.project.markers || [])) this.markerLayer.append(el('div', { class: 'marker-line' + (m.beat ? ' beat' : ''), style: { left: this.x(m.t) + 'px', background: m.color || '#ffb547' } }));
     },
     markerAt(clientX) {
       const r = this.ruler.getBoundingClientRect();
       const x = clientX - r.left + this.scroll.scrollLeft;
-      return (S.project.markers || []).find(m => Math.abs(m.t * S.zoom - x) < 7) || null;
+      const near = (S.project.markers || []).filter(m => Math.abs(m.t * S.zoom - x) < (m.beat ? 3 : 7));
+      return near.find(m => !m.beat) || near[0] || null;
     },
     editMarker(m) {
       const inp = el('input', { type: 'text', value: m.label || '', style: { width: '100%', height: '30px', borderRadius: '7px', border: '1px solid var(--line)', background: 'var(--bg2)', padding: '0 8px' } });
@@ -345,11 +348,12 @@
       this.ruler.addEventListener('contextmenu', (e) => {
         e.preventDefault();
         const m = this.markerAt(e.clientX);
+        const beatItem = (S.project.markers || []).some(x => x.beat) ? [{ label: SC.t('beats.remove'), icon: 'trash', action: () => { store.change('beats-rm', () => { S.project.markers = S.project.markers.filter(x => !x.beat); }); this.drawRuler(); } }] : [];
         if (m) contextMenu(e.clientX, e.clientY, [
           { label: SC.t('marker.edit'), icon: 'marker', action: () => this.editMarker(m) },
           { label: SC.t('ctx.delete'), icon: 'trash', action: () => { store.change('marker-rm', () => { S.project.markers = S.project.markers.filter(x => x.id !== m.id); }); this.drawRuler(); } }
-        ]);
-        else contextMenu(e.clientX, e.clientY, [{ label: SC.t('tool.marker'), icon: 'marker', action: () => SC.app.cmd('marker') }]);
+        ].concat(beatItem));
+        else contextMenu(e.clientX, e.clientY, [{ label: SC.t('tool.marker'), icon: 'marker', action: () => SC.app.cmd('marker') }].concat(beatItem));
       });
       this.ruler.addEventListener('mousedown', (e) => {
         if (e.button !== 0) return;
@@ -393,12 +397,17 @@
         if (tr.locked) { toast(t('toast.locked')); return; }
         let at = this.clientToTime(e.clientX);
         at = this.snapTime(at, null, false).t;
-        store.change('blade', () => edit.split(c, at));
+        store.change('blade', () => (e.altKey ? edit.split(c, at) : edit.splitLinked(c, at)));
         return;
       }
       const additive = e.shiftKey || e.ctrlKey || e.metaKey;
-      if (additive) store.select(c.id, true);
-      else if (!S.selection.has(c.id)) store.select(c.id);
+      // a click takes the whole group, with Alt only this clip
+      const grp = e.altKey ? [c.id] : [...edit.withGroup([c.id])];
+      if (additive) {
+        const on = !S.selection.has(c.id);
+        store.select([...S.selection].filter(id => !grp.includes(id)).concat(on ? grp : []), false, on ? c.id : null);
+      } else if (e.altKey ? S.selection.size !== 1 || !S.selection.has(c.id) : !S.selection.has(c.id)) store.select(grp, false, c.id);
+      else if (S.primary !== c.id) store.select([...S.selection], false, c.id);
       S.selectedTrack = c.trackId;
       if (tr.locked) return;
       // drag move
@@ -410,7 +419,10 @@
       const excl = new Set(moving.map(x => x.id));
       let started = false, dt = 0, dti = 0;
       const nT = S.project.tracks.length;
-      const minTi = Math.min(...orig.map(o => o.ti)), maxTi = Math.max(...orig.map(o => o.ti));
+      // linked sound stays on its track when the picture changes the track (and the other way round)
+      for (const o of orig) o.v = (o.c.kind === 'audio') === (c.kind === 'audio') || !edit.partners(o.c).some(x => excl.has(x.id));
+      const vert = orig.filter(o => o.v);
+      const minTi = Math.min(...vert.map(o => o.ti)), maxTi = Math.max(...vert.map(o => o.ti));
       const minStart = Math.min(...orig.map(o => o.start));
       const mv = (ev) => {
         if (!started && Math.abs(ev.clientX - startX) < 4 && Math.abs(ev.clientY - startY) < 4) return;
@@ -430,18 +442,20 @@
           if (!ce2) continue;
           ce2.classList.add('dragging');
           ce2.style.left = this.x(o.start + dt) + 'px';
-          ce2.style.transform = 'translateY(' + (dti * TH()) + 'px)';
+          ce2.style.transform = o.v ? 'translateY(' + (dti * TH()) + 'px)' : '';
         }
       };
       const up = () => {
         window.removeEventListener('mousemove', mv); window.removeEventListener('mouseup', up);
         this.hideSnap();
-        if (!started) { if (!additive && S.selection.size > 1) store.select(c.id); return; }
+        if (!started) { if (!additive && S.selection.size > grp.length) store.select(grp, false, c.id); return; }
         if (Math.abs(dt) < 1e-6 && dti === 0) { this.render(); return; }
-        const locked = orig.some(o => S.project.tracks[o.ti + dti].locked);
-        if (locked) { toast(t('toast.locked')); this.render(); return; }
+        for (const o of orig) o.to = S.project.tracks[o.v ? o.ti + dti : o.ti];
+        if (orig.some(o => o.to.locked)) { toast(t('toast.locked')); this.render(); return; }
+        // picture dropped onto the track of its own sound
+        if (orig.some(a => orig.some(b => a !== b && a.to === b.to && a.start < b.start + core.clipDuration(b.c) - 1e-3 && a.start + core.clipDuration(a.c) > b.start + 1e-3))) { toast(t('toast.linkedThere')); this.render(); return; }
         store.change('move', () => {
-          for (const o of orig) { o.c.start = Math.max(0, o.start + dt); o.c.trackId = S.project.tracks[o.ti + dti].id; }
+          for (const o of orig) { o.c.start = Math.max(0, o.start + dt); o.c.trackId = o.to.id; }
           for (const o of orig) edit.clearRange(o.c.trackId, o.c.start, core.clipEnd(o.c), excl);
         });
       };
@@ -453,36 +467,58 @@
       e.stopPropagation(); e.preventDefault();
       const tr = S.project.tracks.find(x => x.id === c.trackId);
       if (tr.locked) { toast(t('toast.locked')); return; }
-      store.select(c.id);
-      const sp = c.speed || 1;
-      const o = { start: c.start, in: c.in, out: c.out };
-      const others = edit.clipsOn(c.trackId, new Set([c.id]));
-      const prevEnd = Math.max(0, ...others.filter(x => core.clipEnd(x) <= o.start + 1e-4).map(core.clipEnd));
-      const nextStart = Math.min(Infinity, ...others.filter(x => x.start >= o.start + (o.out - o.in) / sp - 1e-4).map(x => x.start));
-      const isStill = c.kind === 'image' || c.kind === 'text' || c.kind === 'overlay';
-      const maxOut = edit.maxOut(c);
-      const excl = new Set([c.id]);
+      if (!S.selection.has(c.id)) store.select(e.altKey ? c.id : [...edit.withGroup([c.id])], false, c.id);
+      // picture and linked sound are trimmed together (Alt: only this clip)
+      const set = [c].concat(e.altKey ? [] : edit.trimPartners(c, side));
+      const ids = new Set(set.map(x => x.id)), tracks = new Set(set.map(x => x.trackId));
+      const ripple = !!S.settings.rippleTrim;
+      const isStill = (x) => x.kind === 'image' || x.kind === 'text' || x.kind === 'overlay';
+      const KEEP = ['start', 'in', 'out', 'keys', 'fadeIn', 'fadeOut'];
+      const orig = new Map(S.project.clips.map(x => [x.id, Object.assign({}, x)]));
+      const restore = () => { for (const x of S.project.clips) { const o = orig.get(x.id); if (o) for (const k of KEEP) { if (o[k] === undefined) delete x[k]; else x[k] = o[k]; } } };
+      const end0 = core.clipEnd(c);
+      // how far the edge may go: neighbours (only without ripple) and the length of the film
+      let lo = -Infinity, hi = Infinity;
+      const excl = new Set(ids);
+      for (const x of set) {
+        const sp = x.speed || 1, xe = core.clipEnd(x), others = edit.clipsOn(x.trackId, ids);
+        if (ripple) for (const y of others) if (y.start >= xe - 1e-4) excl.add(y.id);
+        if (side === 'l') {
+          if (!ripple) lo = Math.max(lo, 0, ...others.filter(y => core.clipEnd(y) <= x.start + 1e-4).map(core.clipEnd));
+          if (!isStill(x)) lo = Math.max(lo, x.start - x.in / sp);
+          hi = Math.min(hi, xe - 0.05);
+        } else {
+          lo = Math.max(lo, x.start + 0.05);
+          if (!ripple) hi = Math.min(hi, ...others.filter(y => y.start >= xe - 1e-4).map(y => y.start));
+          hi = Math.min(hi, x.start + (edit.maxOut(x) - x.in) / sp);
+        }
+      }
+      let followers = [];
       const mv = (ev) => {
-        let tt = this.snapTime(this.clientToTime(ev.clientX), excl).t;
+        const tt = clamp(this.snapTime(this.clientToTime(ev.clientX), excl).t, lo, hi);
         store.changeLive('trim', () => {
-          if (side === 'l') {
-            tt = clamp(tt, prevEnd, o.start + (o.out - o.in) / sp - 0.05);
-            let ni = o.in + (tt - o.start) * sp;
-            if (!isStill && ni < 0) { ni = 0; tt = o.start - o.in / sp; }
-            if (isStill) { c.start = tt; c.in = 0; c.out = (o.out - o.in) - (tt - o.start); }
-            else { c.start = tt; c.in = ni; }
-          } else {
-            tt = clamp(tt, o.start + 0.05, nextStart);
-            let no = c.in + (tt - c.start) * sp;
-            if (no > maxOut) no = maxOut;
-            c.out = no;
+          restore();
+          const delta = side === 'l' ? c.start - tt : tt - end0; // change of length
+          for (const x of set) {
+            const sp = x.speed || 1;
+            if (side === 'l') {
+              const d = tt - x.start;
+              if (x.keys) x.keys = edit.keysFrom(x, d);
+              if (isStill(x)) { x.out = (x.out - x.in) - d * sp; x.in = 0; } else x.in = Math.max(0, x.in + d * sp);
+              if (!ripple) x.start = tt;
+            } else x.out = x.in + (tt - x.start) * sp;
+            x.fadeIn = Math.min(x.fadeIn || 0, core.clipDuration(x));
+            x.fadeOut = Math.min(x.fadeOut || 0, core.clipDuration(x));
           }
-          c.fadeIn = Math.min(c.fadeIn || 0, core.clipDuration(c));
-          c.fadeOut = Math.min(c.fadeOut || 0, core.clipDuration(c));
+          if (ripple) followers = edit.shiftAfter(tracks, end0, delta, ids);
         });
         this.render();
       };
-      const up = () => { window.removeEventListener('mousemove', mv); window.removeEventListener('mouseup', up); this.hideSnap(); store.commitLive(); this.render(); };
+      const up = () => {
+        window.removeEventListener('mousemove', mv); window.removeEventListener('mouseup', up); this.hideSnap();
+        if (followers.length) store.changeLive('trim', () => edit.settle(followers));
+        store.commitLive(); this.render();
+      };
       window.addEventListener('mousemove', mv); window.addEventListener('mouseup', up);
     },
 
@@ -505,7 +541,8 @@
     },
 
     clipMenu(e, c) {
-      if (!S.selection.has(c.id)) store.select(c.id);
+      if (!S.selection.has(c.id)) store.select([...edit.withGroup([c.id])], false, c.id);
+      else if (S.primary !== c.id) store.select([...S.selection], false, c.id);
       const m = c.mediaId ? core.mediaById(S.project, c.mediaId) : null;
       const canDetach = c.kind === 'video' && m && m.hasAudio && !c.audioDetached;
       const items = [
@@ -515,8 +552,15 @@
         { label: t('ctx.copy'), icon: 'copy', key: 'Ctrl+C', action: () => SC.app.cmd('copy') },
         { label: t('ctx.paste'), icon: 'paste', key: 'Ctrl+V', action: () => SC.app.cmd('paste'), disabled: !S.clipboard },
         { label: t('ctx.duplicate'), icon: 'duplicate', key: 'Ctrl+D', action: () => SC.app.cmd('duplicate') },
+        '-',
+        { label: t('ctx.copyFx'), icon: 'copyFx', key: 'Ctrl+Alt+C', action: () => SC.app.cmd('copy-fx') },
+        { label: t('ctx.pasteFx'), icon: 'pasteFx', key: 'Ctrl+Alt+V', action: () => SC.app.cmd('paste-fx'), disabled: !S.lookClip },
         '-'
       ];
+      if (c.group) items.push({ label: t('ctx.unlink'), icon: 'unlink', key: 'Shift+G', action: () => SC.app.cmd('unlink') });
+      if (S.selection.size > 1 && !(c.group && S.selection.size === edit.members(c).length)) items.push({ label: t('ctx.link'), icon: 'link', key: 'G', action: () => SC.app.cmd('link') });
+      if (c.kind === 'video') items.push({ label: t('ctx.scenes'), icon: 'scenes', action: () => SC.dialogs.scenesDialog(c) });
+      if (edit.hasAudioClip(c)) items.push({ label: t('ctx.beats'), icon: 'beats', action: () => SC.dialogs.beatsDialog(c) });
       if (canDetach) items.push({ label: t('ctx.detach'), icon: 'detach', action: () => store.change('detach', () => { if (edit.detachAudio(c)) toast(t('toast.detached'), 'ok'); }) });
       if (c.kind === 'video' || c.kind === 'audio') items.push({ label: c.muted ? t('ctx.unmute') : t('ctx.mute'), icon: c.muted ? 'speaker' : 'speakerOff', action: () => store.change('mute', () => { c.muted = !c.muted; }) });
       items.push(
@@ -553,7 +597,8 @@
             const cx0 = this.x(c.start), cx1 = this.x(core.clipEnd(c)), cy0 = i * TH(), cy1 = cy0 + TH();
             if (cx1 > L && cx0 < L + W && cy1 > T && cy0 < T + H) ids.push(c.id);
           });
-          S.selection = new Set(additive ? [...before, ...ids] : ids);
+          S.primary = null;
+          S.selection = ev.altKey ? new Set(ids) : edit.withGroup(additive ? [...before, ...ids] : ids);
           store.emit('selection');
         };
         const up = (ev) => {
@@ -714,6 +759,11 @@
     },
 
     applyEffectTo(clips, type) {
+      if (clips.length > 1 && core.EFFECTS[type]) { // picture effects for pictures, sound effects for sounds
+        const snd = /^a(filter|dyn|chan|tools)$/.test(core.EFFECTS[type].cat);
+        const fit = clips.filter(c => (snd ? edit.hasAudioClip(c) : edit.hasVisual(c)));
+        if (fit.length) clips = fit;
+      }
       if (SC.effectsPanel.ASYNC.includes(type)) { SC.edit.runAction(type, clips); return; }
       let msg = null;
       store.change('fx', () => { for (const c of clips) { const r = edit.applyEffect(c, type); if (r) msg = r; } });

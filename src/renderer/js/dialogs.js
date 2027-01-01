@@ -7,7 +7,8 @@
 
   /* ================= EXPORT ================= */
   let lastExportDir = null;
-  const VEXT = { mp4: 'mp4', mov: 'mov' };
+  const VEXT = { mp4: 'mp4', mov: 'mov', gif: 'gif' };
+  const GIF_FPS = [10, 15, 20, 25], HWE = ['videotoolbox', 'nvenc', 'qsv', 'amf'];
   async function exportDialog(kind) {
     const p = S.project;
     const D = core.projectDuration(p);
@@ -15,11 +16,29 @@
     SC.program.pause();
     const enc = await window.api.encoders().catch(() => ({ libx264: true }));
     const prev = S.settings.lastExport || {};
-    const st = Object.assign({ short: 1080, quality: 'high', encoder: 'auto', normalize: false, vformat: 'mp4', vcodec: 'h264', aformat: 'wav', bits: 16, bitrate: 320, oggq: 6, sampleRate: 48000, range: 'all' }, prev);
+    const st = Object.assign({ short: 1080, quality: 'high', encoder: 'auto', normalize: false, vformat: 'mp4', vcodec: 'h264', aformat: 'wav', bits: 16, bitrate: 320, oggq: 6, sampleRate: 48000, range: 'all', loop: true }, prev);
     st.kind = kind || prev.kind || (SC.app.mode === 'audio' ? 'audio' : 'video');
     st.aspect = p.settings.aspect; st.fps = p.settings.fps || 30;
     st.crop = Object.assign({ x: 0.5, y: 0.5 }, prev.crop || {});
     if (!core.sizePresets(st.aspect).some(sp => sp.short === st.short)) st.short = 1080;
+    const hasHw = (c) => HWE.some(h => enc[c + '_' + h]);
+    const can = { h264: true, prores: true, hevc: !!enc.libx265 || hasHw('hevc'), av1: !!(enc.libsvtav1 || enc['libaom-av1']) || hasHw('av1') };
+    const codecs = (f) => (f === 'mov' ? ['h264', 'hevc', 'prores'] : ['h264', 'hevc', 'av1']).filter(c => can[c]);
+    /** keeps size, frame rate, codec and encoder valid for the chosen container; GIF has its own small defaults */
+    const other = {};
+    const setFormat = (v) => {
+      const was = st.vformat;
+      if ((was === 'gif') !== (v === 'gif')) { other[was === 'gif' ? 'gif' : 'film'] = { short: st.short, fps: st.fps }; Object.assign(st, other[v === 'gif' ? 'gif' : 'film'] || (v === 'gif' ? { short: 480, fps: 15 } : { short: 1080, fps: p.settings.fps || 30 })); }
+      st.vformat = v; fixCodec();
+    };
+    const fixCodec = () => {
+      if (st.vformat !== 'gif' && !codecs(st.vformat).includes(st.vcodec)) st.vcodec = 'h264';
+      if (st.encoder !== 'auto' && st.encoder !== 'software' && !(st.encoder.startsWith(st.vcodec + '_') && enc[st.encoder])) st.encoder = 'auto';
+    };
+    if (st.encoder === 'libx264') st.encoder = 'software';
+    if (st.vformat === 'gif' && !GIF_FPS.includes(st.fps)) st.fps = 15;
+    fixCodec();
+    const isGif = () => st.kind === 'video' && st.vformat === 'gif';
     // still of the current picture for choosing the 4:3 window
     let snap = null;
     try { SC.program.render(); snap = SC.program.canvas.toDataURL('image/jpeg', 0.8); } catch (e) { snap = null; }
@@ -69,7 +88,7 @@
         if (sel.length) return { a: Math.min(...sel.map(c => c.start)), b: Math.max(...sel.map(core.clipEnd)) };
       }
       if (st.range === 'markers') {
-        const ms = (p.markers || []).map(m => m.t).sort((a, b) => a - b);
+        const ms = (p.markers || []).filter(m => !m.beat).map(m => m.t).sort((a, b) => a - b);
         if (ms.length >= 2) return { a: ms[0], b: ms[ms.length - 1] };
       }
       return null;
@@ -121,8 +140,8 @@
       grid.append(el('label', { text: t('export.file') }), el('div', { class: 'file-row' }, [pathEl, choose]));
       if (st.kind === 'video' || st.kind === 'image') {
         if (st.kind === 'video') {
-          grid.append(el('label', { text: t('export.container') }), presets([{ v: 'mp4', l: 'MP4' }, { v: 'mov', l: 'MOV' }], st.vformat, (v) => { st.vformat = v; if (v === 'mp4') st.vcodec = 'h264'; st.path = st.path ? st.path.replace(/\.[^.\\/]+$/, '.' + ext()) : st.path; }));
-          if (st.vformat === 'mov') grid.append(el('label', { text: t('export.codec') }), presets([{ v: 'h264', l: 'H.264', small: t('codec.h264') }, { v: 'prores', l: 'ProRes 422', small: t('codec.prores') }], st.vcodec, (v) => { st.vcodec = v; }));
+          grid.append(el('label', { text: t('export.container') }), presets([{ v: 'mp4', l: 'MP4' }, { v: 'mov', l: 'MOV' }, { v: 'gif', l: 'GIF', small: t('codec.gif') }], st.vformat, (v) => { setFormat(v); st.path = st.path ? st.path.replace(/\.[^.\\/]+$/, '.' + ext()) : st.path; }));
+          if (st.vformat !== 'gif') grid.append(el('label', { text: t('export.codec') }), presets(codecs(st.vformat).map(c => ({ v: c, l: { h264: 'H.264', hevc: 'H.265', av1: 'AV1', prores: 'ProRes 422' }[c], small: t('codec.' + c) })), st.vcodec, (v) => { st.vcodec = v; fixCodec(); }));
         }
         grid.append(el('label', { text: t('export.aspect') }), presets(Object.keys(core.ASPECTS).map(a => ({ v: a, l: a })), st.aspect, (v) => {
           st.aspect = v;
@@ -134,11 +153,19 @@
         if (fr.crop) grid.append(el('label', { text: t('export.crop').replace('{a}', st.aspect) }), cropPicker(fr));
       }
       if (st.kind === 'video') {
-        grid.append(el('label', { text: t('export.quality') }), selectEl(['low', 'medium', 'high', 'max'].map(q => ({ v: q, l: t((st.vcodec === 'prores' ? 'qp.' : 'q.') + q) })), st.quality, (v) => { st.quality = v; }));
-        grid.append(el('label', { text: t('export.fps') }), selectEl([24, 25, 30, 50, 60].map(f => ({ v: f, l: String(f) })), st.fps, (v) => { st.fps = +v; }));
-        if (st.vcodec !== 'prores') {
-          const encs = [{ v: 'auto', l: t('enc.auto') }, { v: 'libx264', l: t('enc.libx264') }].concat(['h264_videotoolbox', 'h264_nvenc', 'h264_qsv', 'h264_amf'].filter(k => enc[k]).map(k => ({ v: k, l: t('enc.' + k) })));
+        if (!isGif()) grid.append(el('label', { text: t('export.quality') }), selectEl(['low', 'medium', 'high', 'max'].map(q => ({ v: q, l: t((st.vcodec === 'prores' ? 'qp.' : 'q.') + q) })), st.quality, (v) => { st.quality = v; }));
+        grid.append(el('label', { text: t('export.fps') }), selectEl((isGif() ? GIF_FPS : [24, 25, 30, 50, 60]).map(f => ({ v: f, l: String(f) })), st.fps, (v) => { st.fps = +v; }));
+        if (!isGif() && st.vcodec !== 'prores') {
+          const soft = st.vcodec === 'hevc' ? enc.libx265 : st.vcodec === 'av1' ? enc.libsvtav1 || enc['libaom-av1'] : true;
+          const encs = [{ v: 'auto', l: t('enc.auto') }].concat(soft ? [{ v: 'software', l: t('enc.soft.' + st.vcodec) }] : [], HWE.map(h => st.vcodec + '_' + h).filter(k => enc[k]).map(k => ({ v: k, l: t('enc.h264_' + k.split('_')[1]) })));
           grid.append(el('label', { text: t('export.encoder') }), selectEl(encs, st.encoder, (v) => { st.encoder = v; }));
+          if (st.vcodec !== 'h264') grid.append(el('label', { text: '' }), el('div', { class: 'muted-note', text: t('codec.note.' + st.vcodec) + (hasHw(st.vcodec) ? '' : ' ' + t('codec.slow')) }));
+        }
+        if (isGif()) {
+          const ll = el('label', { class: 'check' }), lc = el('input', { type: 'checkbox', checked: st.loop !== false });
+          lc.addEventListener('change', () => { st.loop = lc.checked; });
+          ll.append(lc, el('span', { text: t('gif.loop') }));
+          grid.append(el('label', { text: '' }), ll, el('label', { text: '' }), el('div', { class: 'muted-note', text: t('gif.note') }));
         }
       }
       if (st.kind === 'audio') {
@@ -154,8 +181,8 @@
         const nc = el('input', { type: 'checkbox', checked: !!st.normalize });
         nc.addEventListener('change', () => { st.normalize = nc.checked; });
         nl.append(nc, el('span', { text: t('export.normalize') }));
-        grid.append(el('label', { text: '' }), nl);
-        const hasMarkers = (p.markers || []).length >= 2, hasSel = SC.store.selectedClips().length > 0;
+        if (!isGif()) grid.append(el('label', { text: '' }), nl);
+        const hasMarkers = (p.markers || []).filter(m => !m.beat).length >= 2, hasSel = SC.store.selectedClips().length > 0;
         grid.append(el('label', { text: t('export.range') }), presets([{ v: 'all', l: t('range.all') }].concat(hasSel ? [{ v: 'sel', l: t('range.sel') }] : []).concat(hasMarkers ? [{ v: 'markers', l: t('range.markers') }] : []), (st.range === 'sel' && !hasSel) || (st.range === 'markers' && !hasMarkers) ? 'all' : st.range, (v) => { st.range = v; }));
       } else {
         grid.append(el('label', { text: t('export.time') }), el('div', { text: core.fmtTime(S.playhead, p.settings.fps, true) }));
@@ -170,7 +197,7 @@
       let bytes = 0, txt = '';
       if (st.kind === 'video') {
         const bpp = st.vcodec === 'prores' ? { low: 0.6, medium: 1.0, high: 1.5, max: 2.3 }[st.quality] : { low: 0.05, medium: 0.08, high: 0.12, max: 0.2 }[st.quality];
-        bytes = (o.w * o.h * st.fps * bpp + 192000) / 8 * dur; txt = o.w + '×' + o.h + ' · ' + st.fps + ' fps · ';
+        bytes = isGif() ? o.w * o.h * st.fps * dur * 0.3 : (o.w * o.h * st.fps * bpp * ({ hevc: 0.75, av1: 0.65 }[st.vcodec] || 1) + 192000) / 8 * dur; txt = o.w + '×' + o.h + ' · ' + st.fps + ' fps · ';
       } else if (st.kind === 'audio') {
         const kbps = { wav: st.sampleRate * 2 * st.bits / 1000, flac: st.sampleRate * 2 * st.bits / 1000 * 0.6, mp3: st.bitrate, m4a: st.bitrate, ogg: 64 + st.oggq * 24 }[st.aformat];
         bytes = kbps * 1000 / 8 * dur;
@@ -206,13 +233,13 @@
         if (k > 0.02) info.lastChild.textContent = core.fmtTime(el0 / k - el0) + ' ' + t('export.remaining');
       });
       lastExportDir = st.path.replace(/[\\/][^\\/]*$/, '');
-      SC.app.saveSettings({ lastExport: { kind: st.kind, short: st.short, quality: st.quality, encoder: st.encoder, normalize: st.normalize, vformat: st.vformat, vcodec: st.vcodec, aformat: st.aformat, bits: st.bits, bitrate: st.bitrate, oggq: st.oggq, sampleRate: st.sampleRate, range: st.range, crop: st.crop } });
+      SC.app.saveSettings({ lastExport: { kind: st.kind, short: st.short, quality: st.quality, encoder: st.encoder, normalize: st.normalize, vformat: st.vformat, vcodec: st.vcodec, aformat: st.aformat, bits: st.bits, bitrate: st.bitrate, oggq: st.oggq, sampleRate: st.sampleRate, range: st.range, crop: st.crop, loop: st.loop } });
       SC.program.suspended = true;
       try {
         const proj = JSON.parse(JSON.stringify(p));
         const format = st.kind === 'image' ? 'png' : st.kind === 'audio' ? st.aformat : st.vformat;
         const res = await window.api.exportStart(proj, {
-          path: st.path, format, vcodec: st.vformat === 'mov' ? st.vcodec : 'h264', short: st.short, aspect: st.aspect, fps: st.fps, quality: st.quality,
+          path: st.path, format, vcodec: isGif() ? 'gif' : st.vcodec, loop: st.loop !== false, short: st.short, aspect: st.aspect, fps: st.fps, quality: st.quality,
           encoder: st.encoder, normalize: st.normalize, bits: st.bits, bitrate: st.bitrate, oggq: st.oggq, sampleRate: st.sampleRate,
           range: st.kind === 'image' ? null : rangeValue(), time: S.playhead, crop: fo.crop ? st.crop : null
         }, texts);
@@ -304,6 +331,166 @@
     });
   }
 
+  /* ================= small helpers for the dialogs below ================= */
+  function checkRow(label, val, fn, disabled) {
+    const l = el('label', { class: 'check', style: { opacity: disabled ? '.45' : '' } }), c = el('input', { type: 'checkbox', checked: !!val && !disabled });
+    c.disabled = !!disabled;
+    c.addEventListener('change', () => fn(c.checked));
+    l.append(c, el('span', { text: label }));
+    return l;
+  }
+  function slider(min, max, step, val, fmt, fn) {
+    const v = el('span', { class: 'auto-val' }), r = el('input', { type: 'range', min, max, step, value: val, class: 'auto-range' });
+    const show = () => { v.textContent = fmt(+r.value); };
+    r.addEventListener('input', () => { show(); fn(+r.value); }); show();
+    return el('div', { style: { display: 'flex', gap: '10px', alignItems: 'center' } }, [r, v]);
+  }
+  function choice(opts, cur, fn) {
+    const d = el('div', { class: 'presets' });
+    for (const o of opts) {
+      const b = el('button', { type: 'button', class: o.v === cur ? 'active' : '', text: o.l });
+      b.addEventListener('click', () => { d.querySelectorAll('button').forEach(x => x.classList.toggle('active', x === b)); fn(o.v); });
+      d.append(b);
+    }
+    return d;
+  }
+  const dec = (v, n) => (+v).toFixed(n).replace('.', SC.i18n.lang === 'de' ? ',' : '.');
+  const fill = (key, n) => t(key).replace('{n}', n);
+  /** analysis with progress and cancel; returns null when cancelled or failed */
+  async function analyse(label, fn) {
+    const id = core.uid('job');
+    const b = SC.edit.busy(label, () => window.api.cancelJob(id));
+    const off = window.api.onJobProgress((i, k) => { if (i === id) b.set(k); });
+    try { return await fn(id); } catch (e) {
+      if (!/CANCELLED/.test(String(e.message || e))) toast(t('toast.analyseFailed'), 'error');
+      return null;
+    } finally { off(); b.close(); }
+  }
+
+  /* ================= PASTE EFFECTS ================= */
+  function pasteFxDialog() {
+    const L = S.lookClip, list = store.selectedClips();
+    if (!L) { toast(t('toast.fxNone')); return; }
+    if (!list.length) { toast(t('toast.noSel')); return; }
+    const st = Object.assign({ fx: true, picture: true, volume: true, fades: false }, S.settings.pasteFx || {});
+    const body = el('div', { class: 'check-list' }, [
+      el('p', { class: 'muted-note', text: fill('pfx.info', list.length) }),
+      checkRow(t('pfx.fx') + ' (' + L.effects.length + ')', st.fx, (v) => { st.fx = v; }),
+      checkRow(t('pfx.picture'), st.picture, (v) => { st.picture = v; }, !L.visual),
+      checkRow(t('pfx.volume'), st.volume, (v) => { st.volume = v; }, !L.audio),
+      checkRow(t('pfx.fades'), st.fades, (v) => { st.fades = v; })
+    ]);
+    const m = modal({ title: t('pfx.title'), body, cls: 'small' });
+    m.button(t('dlg.cancel'), '', () => m.close());
+    m.button(t('pfx.ok'), 'primary', () => {
+      let n = 0;
+      store.change('paste-fx', () => { n = SC.edit.pasteLook(list, st); });
+      SC.app.saveSettings({ pasteFx: st });
+      m.close(); SC.inspector.refresh();
+      toast(fill('pfx.done', n), 'ok');
+    });
+  }
+
+  /* ================= SCENES ================= */
+  async function scenesDialog(c) {
+    const m0 = core.mediaById(S.project, c.mediaId);
+    if (!m0 || c.kind !== 'video') { toast(t('toast.onlyMovie')); return; }
+    if (S.project.tracks.find(x => x.id === c.trackId).locked) { toast(t('toast.locked')); return; }
+    const found = await analyse(t('busy.scenes'), (id) => window.api.detectScenes(id, m0.path, c.in, c.out - c.in));
+    if (!found) return;
+    const st = Object.assign({ sens: 0.6, min: 1, mode: 'cut' }, S.settings.scenes || {});
+    const times = () => {
+      const th = 0.6 - 0.5 * st.sens, out = []; let last = c.start;
+      const end = core.clipEnd(c);
+      for (const x of SC.edit.clipTimes(c, found.filter(q => q.s >= th).map(q => q.t))) if (x - last >= st.min - 1e-3 && end - x >= Math.min(st.min, 0.2)) { out.push(x); last = x; }
+      return out;
+    };
+    const cnt = el('div', { class: 'big-count' });
+    const show = () => { const n = times().length; cnt.textContent = n ? fill(n === 1 ? 'scenes.found1' : 'scenes.found', n) : t('scenes.none'); okB && (okB.disabled = !n); };
+    const body = el('div', {}, [
+      el('p', { class: 'muted-note', text: t('scenes.info') }), cnt,
+      el('div', { class: 'settings-grid' }, [
+        el('label', { text: t('scenes.sens') }), slider(0, 1, 0.05, st.sens, (v) => Math.round(v * 100) + ' %', (v) => { st.sens = v; show(); }),
+        el('label', { text: t('scenes.min') }), slider(0.2, 10, 0.2, st.min, (v) => dec(v, 1) + ' s', (v) => { st.min = v; show(); }),
+        el('label', { text: t('scenes.mode') }), choice([{ v: 'cut', l: t('scenes.cut') }, { v: 'mark', l: t('scenes.mark') }], st.mode, (v) => { st.mode = v; })
+      ])
+    ]);
+    let okB = null;
+    const m = modal({ title: t('scenes.title'), body, cls: 'small' });
+    m.button(t('dlg.cancel'), '', () => m.close());
+    okB = m.button(t('auto.ok'), 'primary', () => {
+      const ts = times(); let n = 0;
+      store.change('scenes', () => {
+        if (st.mode === 'cut') n = SC.edit.cutAt(c, ts);
+        else for (const x of ts) if (SC.edit.addMarker(x)) n++;
+      });
+      SC.app.saveSettings({ scenes: st });
+      m.close(); SC.timeline.drawRuler();
+      toast(fill(st.mode === 'cut' ? 'scenes.doneCut' : 'scenes.doneMark', n), 'ok');
+    });
+    show();
+  }
+
+  /* ================= BEATS ================= */
+  async function beatsDialog(c) {
+    const m0 = core.mediaById(S.project, c.mediaId);
+    if (!m0 || !SC.edit.hasAudioClip(c)) { toast(t('toast.noAudio')); return; }
+    const r = await analyse(t('busy.beats'), (id) => window.api.detectBeats(id, m0.path, c.in, c.out - c.in));
+    if (!r) return;
+    if (!r.beats.length) { toast(t('beats.none')); return; }
+    const st = Object.assign({ every: 1 }, S.settings.beats || {});
+    const times = () => {
+      let l = r.beats;
+      if (st.every === 0.5) l = l.flatMap((x, i) => i < l.length - 1 ? [x, (x + l[i + 1]) / 2] : [x]);
+      else if (st.every > 1) l = l.filter((x, i) => (i - r.bar + 4) % st.every === 0);
+      return SC.edit.clipTimes(c, l);
+    };
+    const cnt = el('div', { class: 'big-count' });
+    const show = () => { cnt.textContent = dec(r.bpm * (c.speed || 1), 0) + ' BPM · ' + fill('beats.count', times().length); };
+    const body = el('div', {}, [
+      el('p', { class: 'muted-note', text: t('beats.info') }), cnt,
+      el('div', { class: 'settings-grid' }, [el('label', { text: t('beats.every') }), choice([[0.5, 'beats.half'], [1, 'beats.1'], [2, 'beats.2'], [4, 'beats.4']].map(([v, k]) => ({ v, l: t(k) })), st.every, (v) => { st.every = v; show(); })])
+    ]);
+    show();
+    const m = modal({ title: t('beats.title'), body, cls: 'small' });
+    m.button(t('dlg.cancel'), '', () => m.close());
+    m.button(t('beats.ok'), 'primary', () => {
+      const ts = times();
+      store.change('beats', () => SC.edit.setBeatMarkers(c.start, core.clipEnd(c), ts));
+      SC.app.saveSettings({ beats: st });
+      m.close(); SC.timeline.drawRuler();
+      toast(fill('beats.done', ts.length), 'ok');
+    });
+  }
+
+  /* ================= BACKUP VERSIONS ================= */
+  async function backupsDialog() {
+    const all = await window.api.backupList();
+    const wrap = el('div');
+    wrap.append(el('p', { class: 'muted-note', text: t('backup.info') }));
+    const m = modal({ title: t('backup.title'), body: wrap });
+    m.button(t('settings.close'), 'primary', () => m.close());
+    if (!all.length) { wrap.append(el('p', { text: t('backup.none') })); return; }
+    // the open project first
+    const cur = S.projectPath ? all.findIndex(p => p.path === S.projectPath) : -1;
+    if (cur > 0) all.unshift(all.splice(cur, 1)[0]);
+    const sel = el('select', { class: 'sel', style: { width: '100%', marginBottom: '8px' } });
+    all.forEach((p, i) => sel.append(el('option', { value: i, text: (p.name || '?') + (p.path ? '  –  ' + p.path : '  –  ' + t('backup.unsaved')) })));
+    const list = el('div', { class: 'backup-list' });
+    const loc = SC.i18n.lang === 'de' ? 'de-DE' : 'en-GB';
+    const show = () => {
+      list.innerHTML = '';
+      const p = all[+sel.value];
+      for (const v of p.versions) {
+        const b = el('button', { class: 'btn', type: 'button', text: t('dlg.restoreYes') });
+        b.addEventListener('click', async () => { try { await SC.app.restoreBackup(p.key, v.file); m.close(); } catch (e) { toast(String(e.message || e), 'error'); } });
+        list.append(el('div', { class: 'backup-row' }, [el('span', { text: new Date(v.time).toLocaleString(loc, { dateStyle: 'medium', timeStyle: 'medium' }) }), el('span', { class: 'muted-note', text: v.clips != null ? fill('backup.clips', v.clips) : '' }), b]));
+      }
+    };
+    sel.addEventListener('change', show); show();
+    wrap.append(sel, list);
+  }
+
   /* ================= INFO ================= */
   const LICENSES = [
     { name: 'SlaxxCUT', lic: 'GPL-3.0-or-later', file: '/LICENSE', note: 'Done by IT-DUMMKOPFEN' },
@@ -358,5 +545,5 @@
     m.button(t('info.close'), 'primary', () => m.close());
   }
 
-  SC.dialogs = { autoTransDialog, exportDialog, settingsDialog, infoDialog };
+  SC.dialogs = { pasteFxDialog, scenesDialog, beatsDialog, backupsDialog, autoTransDialog, exportDialog, settingsDialog, infoDialog };
 })();

@@ -64,7 +64,17 @@
           <li><b>Löschen:</b> <kbd>Entf</kbd>. Mit <kbd>Umschalt</kbd>+<kbd>Entf</kbd> wird die Lücke geschlossen.</li>
           <li><b>Mehrere Clips:</b> mit <kbd>Umschalt</kbd>/<kbd>${mod}</kbd> anklicken oder mit der Maus einen Rahmen ziehen.</li>
           <li><b>Rückgängig:</b> <kbd>${mod}</kbd>+<kbd>Z</kbd>, wiederholen: <kbd>${mod}</kbd>+<kbd>Y</kbd>.</li>
-        </ul>`],
+        </ul>
+        <h4>Bild und Ton verknüpfen, Clips gruppieren</h4>
+        <p>Trennst du den Ton eines Videos ab, bleibt er mit dem Bild <b>verknüpft</b> (kleines Kettensymbol am Clip): Auswählen, Verschieben, Schneiden, Kürzen, Tempo und Löschen wirken auf beide. So läuft der Ton nie aus dem Takt. Eigene Gruppen machst du so: mehrere Clips auswählen und <kbd>G</kbd> drücken (oder das Kettensymbol in der Werkzeugleiste). <kbd>Umschalt</kbd>+<kbd>G</kbd> löst die Verknüpfung. Mit gedrückter <kbd>Alt</kbd>-Taste bearbeitest du nur den einen Clip, ohne die Verknüpfung zu lösen.</p>
+        <h4>Kürzen mit Nachrücken</h4>
+        <p>Ist <b>Nachrücken</b> an (<kbd>R</kbd> oder der Knopf neben dem Magnet), rückt beim Ziehen am Clip-Rand alles dahinter auf der Spur mit. Es entsteht keine Lücke, und beim Verlängern wird nichts verdeckt. Andere Spuren, z.&nbsp;B. Musik, bleiben stehen; verknüpfte Clips gehen mit.</p>
+        <h4>Effekte auf andere Clips übertragen</h4>
+        <p>Clip auswählen, <kbd>${mod}</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd>, dann die Ziel-Clips auswählen und <kbd>${mod}</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd> (oder per Rechtsklick). Im Fenster hakst du an, was übernommen wird: Effekte, Größe/Position, Lautstärke, Ein-/Ausblenden. Keyframes gehen mit. „Anonymisieren“ wird nicht kopiert, weil es für jeden Clip neu berechnet werden muss.</p>
+        <h4>Zum nächsten Schnitt springen</h4>
+        <p><kbd>↑</kbd> springt zum vorherigen, <kbd>↓</kbd> zum nächsten Schnitt.</p>
+        <h4>Szenen erkennen</h4>
+        <p>Rechtsklick auf ein Video → <b>Szenen erkennen</b>. SlaxxCUT sucht die harten Schnitte im Film und zerteilt den Clip dort (oder setzt nur Marker). Mit Empfindlichkeit und Mindestlänge stellst du ein, wie viele es werden; die Anzahl siehst du sofort. Danach passt gut der <b>Auto-Übergang</b>.</p>`],
       ['fade', 'Ein- und Ausblenden', `
         <h3>Clips weich ein- und ausblenden</h3>
         <p>Fahre mit der Maus über einen Clip: Oben links und oben rechts erscheinen kleine weiße Punkte. <b>Ziehe sie nach innen</b>, um den Clip am Anfang ein- bzw. am Ende auszublenden. Das funktioniert für Video, Bild, Text <b>und</b> Ton. Die genaue Dauer kannst du auch in den Eigenschaften einstellen.</p>`],
@@ -119,7 +129,7 @@
         <h3>Exportieren</h3>
         <p>Klicke auf <b>Export</b> (<kbd>${mod}</kbd>+<kbd>E</kbd>). Oben wählst du:</p>
         <ul>
-          <li><b>Video</b>: MP4 oder MOV (H.264 klein, oder ProRes 422 für Profi-Schnitt), 16:9 / 21:9 (Kino-Breitbild: 720p, 1080p, 2K, 4K) / 4:3 / 9:16 / 1:1, 4K bis 360p, Qualität, Bilder/Sekunde, Encoder (Grafikkarte)</li>
+          <li><b>Video</b>: MP4, MOV oder GIF. Codec: H.264 (läuft überall), <b>H.265</b> (meist kleiner), <b>AV1</b> (am kleinsten, nur MP4, ohne neuere Grafikkarte sehr langsam) oder ProRes 422 (Profi-Schnitt, nur MOV). GIF hat keinen Ton und eignet sich für kurze Ausschnitte, 16:9 / 21:9 (Kino-Breitbild: 720p, 1080p, 2K, 4K) / 4:3 / 9:16 / 1:1, 4K bis 360p, Qualität, Bilder/Sekunde, Encoder (Grafikkarte)</li>
           <li><b>Nur Ton</b>: WAV (16/24 Bit), MP3 (128–320 kbit/s), FLAC, OGG oder M4A, 44,1 oder 48 kHz</li>
           <li><b>Einzelbild</b>: PNG in voller Qualität an der Abspielposition (auch über das Bild-Symbol in der Schnitt-Vorschau)</li>
         </ul>
@@ -135,7 +145,10 @@
           <tr><td><kbd>I</kbd> <kbd>O</kbd></td><td>In-/Out-Punkt in der Quellvorschau</td></tr>
           <tr><td><kbd>V</kbd> / <kbd>C</kbd></td><td>Auswahl-Werkzeug / Klinge</td></tr>
           <tr><td><kbd>S</kbd></td><td>An der Abspielposition schneiden</td></tr>
-          <tr><td><kbd>N</kbd></td><td>Magnet an/aus</td></tr>
+          <tr><td><kbd>N</kbd> / <kbd>R</kbd></td><td>Magnet / Nachrücken an/aus</td></tr>
+          <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>Zum vorherigen / nächsten Schnitt</td></tr>
+          <tr><td><kbd>G</kbd> / <kbd>Umschalt</kbd>+<kbd>G</kbd></td><td>Clips verknüpfen / Verknüpfung lösen</td></tr>
+          <tr><td><kbd>${mod}</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd> / <kbd>V</kbd></td><td>Effekte kopieren / einfügen</td></tr>
           <tr><td><kbd>Entf</kbd> / <kbd>Umschalt</kbd>+<kbd>Entf</kbd></td><td>Löschen / Löschen und Lücke schließen</td></tr>
           <tr><td><kbd>${mod}</kbd>+<kbd>Z</kbd> / <kbd>${mod}</kbd>+<kbd>Y</kbd></td><td>Rückgängig / Wiederholen</td></tr>
           <tr><td><kbd>${mod}</kbd>+<kbd>C</kbd> / <kbd>V</kbd> / <kbd>D</kbd></td><td>Kopieren / Einfügen / Duplizieren</td></tr>
@@ -149,7 +162,9 @@
       ['project', 'Projekte & Sicherung', `
         <h3>Projekte</h3>
         <p>Ein Projekt wird als <code>.slaxxcut</code>-Datei gespeichert. Sie enthält die Timeline und die <b>Pfade</b> zu deinen Mediendateien (nicht die Dateien selbst). Verschiebe deine Videos daher nicht – oder verknüpfe sie danach per Rechtsklick neu.</p>
-        <p>SlaxxCUT sichert dein Projekt jede Minute automatisch. Nach einem Absturz wird dir beim nächsten Start die Wiederherstellung angeboten.</p>`],
+        <p>SlaxxCUT sichert dein Projekt jede Minute automatisch. Nach einem Absturz wird dir beim nächsten Start die Wiederherstellung angeboten.</p>
+        <h4>Zuletzt geöffnet und Sicherungsstände</h4>
+        <p>Der kleine Pfeil neben <b>Laden</b> zeigt die letzten 10 Projekte und die <b>Sicherungsstände</b>: SlaxxCUT legt beim Speichern und alle 5 Minuten eine eigene Sicherung an, wenn sich etwas geändert hat, und behält die letzten 20 pro Projekt. Beim Wiederherstellen bleibt deine gespeicherte Datei unverändert, bis du selbst speicherst. Ist „Automatisch sichern“ in den Einstellungen aus, gibt es keine Sicherungsstände.</p>`],
       ['keyframes', 'Keyframes', `
         <h3>Keyframes – Animation über die Zeit</h3>
         <p>Größe, Position X/Y, Drehung, Deckkraft und Lautstärke lassen sich animieren:</p>
@@ -160,7 +175,9 @@
         <p>◀ ▶ springen zum vorherigen/nächsten Keyframe; ◆ an einem Keyframe entfernt ihn; Rechtsklick auf ◆ löscht alle. Keyframes erscheinen als gelbe Rauten am Clip.</p>`],
       ['markers', 'Marker', `
         <h3>Marker</h3>
-        <p><kbd>M</kbd> oder der Marker-Knopf setzt einen Marker an der Abspielposition. Marker erscheinen im Zeitlineal; Klick springt hin, Doppelklick benennt/färbt, Rechtsklick löscht. <kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> springt zum vorherigen/nächsten Marker. Clips rasten an Markern ein, und beim Export kannst du „Erster bis letzter Marker“ als Bereich wählen.</p>`],
+        <p><kbd>M</kbd> oder der Marker-Knopf setzt einen Marker an der Abspielposition. Marker erscheinen im Zeitlineal; Klick springt hin, Doppelklick benennt/färbt, Rechtsklick löscht. <kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> springt zum vorherigen/nächsten Marker. Clips rasten an Markern ein, und beim Export kannst du „Erster bis letzter Marker“ als Bereich wählen.</p>
+        <h4>Takt erkennen – im Takt schneiden</h4>
+        <p>Rechtsklick auf die Musik → <b>Takt erkennen</b>. SlaxxCUT findet das Tempo und setzt lila Takt-Marker auf die Schläge (jeden, jeden 2., jeden 4. oder auch halbe). Mit dem Magnet rasten Schnitte und Clips genau darauf ein. Alle auf einmal entfernen: Rechtsklick ins Zeitlineal. Takt-Marker zählen nicht für den Export-Bereich „Marker“.</p>`],
       ['faq', 'Probleme & Tipps', `
         <h3>Häufige Fragen</h3>
         <h4>macOS: „SlaxxCUT ist beschädigt“ oder „kann nicht geöffnet werden“</h4>
@@ -229,7 +246,17 @@
           <li><b>Delete:</b> <kbd>Del</kbd>. <kbd>Shift</kbd>+<kbd>Del</kbd> also closes the gap.</li>
           <li><b>Several clips:</b> click with <kbd>Shift</kbd>/<kbd>${modEn}</kbd> or drag a selection frame.</li>
           <li><b>Undo:</b> <kbd>${modEn}</kbd>+<kbd>Z</kbd>, redo: <kbd>${modEn}</kbd>+<kbd>Y</kbd>.</li>
-        </ul>`],
+        </ul>
+        <h4>Link picture and sound, group clips</h4>
+        <p>When you detach the sound of a video it stays <b>linked</b> with the picture (small chain symbol on the clip): selecting, moving, cutting, trimming, speed and deleting work on both, so the sound never drifts. For your own groups select several clips and press <kbd>G</kbd> (or the chain button in the toolbar). <kbd>Shift</kbd>+<kbd>G</kbd> unlinks. Hold <kbd>Alt</kbd> to edit only the one clip without unlinking.</p>
+        <h4>Ripple trimming</h4>
+        <p>With <b>ripple</b> on (<kbd>R</kbd> or the button next to the magnet) everything behind on the track moves along when you drag a clip edge. No gap is left and nothing gets covered. Other tracks, e.g. music, stay where they are; linked clips move along.</p>
+        <h4>Copy effects to other clips</h4>
+        <p>Select a clip, press <kbd>${modEn}</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd>, then select the target clips and press <kbd>${modEn}</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd> (or right-click). Tick what to take over: effects, size/position, volume, fades. Keyframes come along. “Anonymize” is not copied because it has to be calculated for each clip.</p>
+        <h4>Jump to the next cut</h4>
+        <p><kbd>↑</kbd> jumps to the previous cut, <kbd>↓</kbd> to the next one.</p>
+        <h4>Detect scenes</h4>
+        <p>Right-click a video → <b>Detect scenes</b>. SlaxxCUT finds the hard cuts of the film and splits the clip there (or only sets markers). Sensitivity and minimum length decide how many you get; the number is shown right away. <b>Auto transition</b> goes well with it.</p>`],
       ['fade', 'Fading in and out', `
         <h3>Fading clips in and out</h3>
         <p>Hover over a clip: small white dots appear at the top left and top right. <b>Drag them inwards</b> to fade the clip in at the start or out at the end. This works for video, pictures, text <b>and</b> audio. You can also set the exact duration in the properties.</p>`],
@@ -284,7 +311,7 @@
         <h3>Exporting</h3>
         <p>Click <b>Export</b> (<kbd>${modEn}</kbd>+<kbd>E</kbd>). At the top choose:</p>
         <ul>
-          <li><b>Video</b>: MP4 or MOV (H.264 small, or ProRes 422 for pro editing), 16:9 / 21:9 (cinema wide screen: 720p, 1080p, 2K, 4K) / 4:3 / 9:16 / 1:1, 4K to 360p, quality, frames/second, encoder (graphics card)</li>
+          <li><b>Video</b>: MP4, MOV or GIF. Codec: H.264 (plays everywhere), <b>H.265</b> (usually smaller), <b>AV1</b> (smallest, MP4 only, very slow without a recent graphics card) or ProRes 422 (pro editing, MOV only). GIF has no sound and suits short pieces, 16:9 / 21:9 (cinema wide screen: 720p, 1080p, 2K, 4K) / 4:3 / 9:16 / 1:1, 4K to 360p, quality, frames/second, encoder (graphics card)</li>
           <li><b>Audio only</b>: WAV (16/24 bit), MP3 (128–320 kbit/s), FLAC, OGG or M4A, 44.1 or 48 kHz</li>
           <li><b>Still frame</b>: full-quality PNG at the playhead (also via the picture icon in the edit preview)</li>
         </ul>
@@ -300,7 +327,10 @@
           <tr><td><kbd>I</kbd> <kbd>O</kbd></td><td>In/out point in the source preview</td></tr>
           <tr><td><kbd>V</kbd> / <kbd>C</kbd></td><td>Selection tool / blade</td></tr>
           <tr><td><kbd>S</kbd></td><td>Split at the playhead</td></tr>
-          <tr><td><kbd>N</kbd></td><td>Magnet on/off</td></tr>
+          <tr><td><kbd>N</kbd> / <kbd>R</kbd></td><td>Magnet / ripple on/off</td></tr>
+          <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>To the previous / next cut</td></tr>
+          <tr><td><kbd>G</kbd> / <kbd>Shift</kbd>+<kbd>G</kbd></td><td>Link / unlink clips</td></tr>
+          <tr><td><kbd>${modEn}</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd> / <kbd>V</kbd></td><td>Copy / paste effects</td></tr>
           <tr><td><kbd>Del</kbd> / <kbd>Shift</kbd>+<kbd>Del</kbd></td><td>Delete / delete and close gap</td></tr>
           <tr><td><kbd>${modEn}</kbd>+<kbd>Z</kbd> / <kbd>${modEn}</kbd>+<kbd>Y</kbd></td><td>Undo / redo</td></tr>
           <tr><td><kbd>${modEn}</kbd>+<kbd>C</kbd> / <kbd>V</kbd> / <kbd>D</kbd></td><td>Copy / paste / duplicate</td></tr>
@@ -314,7 +344,9 @@
       ['project', 'Projects & backup', `
         <h3>Projects</h3>
         <p>A project is saved as a <code>.slaxxcut</code> file. It contains the timeline and the <b>paths</b> to your media files (not the files themselves). So don't move your videos – or relink them afterwards via right-click.</p>
-        <p>SlaxxCUT automatically backs up your project every minute. After a crash you'll be offered to restore it on the next start.</p>`],
+        <p>SlaxxCUT automatically backs up your project every minute. After a crash you'll be offered to restore it on the next start.</p>
+        <h4>Recent projects and backup versions</h4>
+        <p>The small arrow next to <b>Load</b> shows the last 10 projects and the <b>backup versions</b>: SlaxxCUT makes its own backup when you save and every 5 minutes if something has changed, and keeps the last 20 per project. Restoring leaves your saved file untouched until you save yourself. If autosave is off in the settings, there are no backup versions.</p>`],
       ['keyframes', 'Keyframes', `
         <h3>Keyframes – animation over time</h3>
         <p>Size, position X/Y, rotation, opacity and volume can be animated:</p>
@@ -325,7 +357,9 @@
         <p>◀ ▶ jump to the previous/next keyframe; ◆ on a keyframe removes it; right-click on ◆ deletes all. Keyframes appear as yellow diamonds on the clip.</p>`],
       ['markers', 'Markers', `
         <h3>Markers</h3>
-        <p><kbd>M</kbd> or the marker button sets a marker at the playhead. Markers appear in the time ruler; click jumps there, double-click renames/colors, right-click deletes. <kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> jumps to the previous/next marker. Clips snap to markers, and when exporting you can choose “first to last marker” as range.</p>`],
+        <p><kbd>M</kbd> or the marker button sets a marker at the playhead. Markers appear in the time ruler; click jumps there, double-click renames/colors, right-click deletes. <kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> jumps to the previous/next marker. Clips snap to markers, and when exporting you can choose “first to last marker” as range.</p>
+        <h4>Detect beats – cut to the music</h4>
+        <p>Right-click the music → <b>Detect beats</b>. SlaxxCUT finds the tempo and puts purple markers on the beats (every, every 2nd, every 4th or half beats). With the magnet on, cuts and clips snap exactly to them. Remove all at once: right-click the time ruler. Beat markers do not count for the export range “markers”.</p>`],
       ['faq', 'Problems & tips', `
         <h3>Frequently asked questions</h3>
         <h4>macOS: “SlaxxCUT is damaged” or “can't be opened”</h4>

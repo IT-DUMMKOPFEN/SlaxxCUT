@@ -127,12 +127,24 @@ function chunkBoundaries(p, D, fps, target) {
 
 function videoEncoderArgs(o, W, H, fps, enc) {
   const Q = QUALITY[o.quality] || QUALITY.high;
+  // GIF: lossless in-between file, the colours are reduced at the very end
+  if (o.format === 'gif') return ['-c:v', 'ffv1', '-pix_fmt', 'yuv420p', '-r', String(fps)];
   if (o.vcodec === 'prores') {
     const prof = { low: 0, medium: 1, high: 2, max: 3 }[o.quality];
     return ['-c:v', 'prores_ks', '-profile:v', String(prof == null ? 2 : prof), '-pix_fmt', 'yuv422p10le', '-vendor', 'apl0', '-r', String(fps)];
   }
   const bitrate = Math.round(W * H * fps * Q.bpp / 1000) + 'k';
   const common = ['-pix_fmt', 'yuv420p', '-r', String(fps), '-g', String(Math.round(fps * 2))];
+  if (/^(hevc|av1)_|^lib(x265|svtav1|aom)/.test(enc)) {
+    const av1 = /av1/.test(enc), tag = av1 ? [] : ['-tag:v', 'hvc1']; // hvc1: plays in QuickTime and on iPhones
+    const q = ({ low: 0, medium: 1, high: 2, max: 3 })[o.quality]; const i = q == null ? 2 : q;
+    const rate = Math.round(W * H * fps * Q.bpp * (av1 ? 0.5 : 0.6) / 1000) + 'k';
+    if (enc === 'libx265') return ['-c:v', 'libx265', '-preset', 'fast', '-crf', String([30, 26, 22, 18][i]), '-x265-params', 'log-level=error', ...tag, ...common];
+    if (enc === 'libsvtav1') return ['-c:v', 'libsvtav1', '-preset', '8', '-crf', String([42, 35, 29, 22][i]), ...common];
+    if (enc === 'libaom-av1') return ['-c:v', 'libaom-av1', '-cpu-used', '6', '-row-mt', '1', '-tiles', W >= 1280 ? '2x2' : '1x1', '-crf', String([40, 34, 28, 21][i]), '-b:v', '0', ...common];
+    if (/_nvenc$/.test(enc)) return ['-c:v', enc, '-preset', 'p5', '-rc', 'vbr', '-cq', String((av1 ? [42, 36, 30, 24] : [32, 28, 24, 19])[i]), '-b:v', '0', ...tag, ...common];
+    return ['-c:v', enc, '-b:v', rate, ...tag, ...common];
+  }
   switch (enc) {
     case 'h264_videotoolbox': return ['-c:v', 'h264_videotoolbox', '-b:v', bitrate, '-maxrate', bitrate, '-profile:v', 'high', ...common];
     case 'h264_nvenc': return ['-c:v', 'h264_nvenc', '-preset', 'p5', '-rc', 'vbr', '-cq', String(Q.cq), '-b:v', '0', ...common];
@@ -153,12 +165,22 @@ function audioEncoderArgs(o) {
   }
 }
 
+/** software encoder of a codec that is part of the FFmpeg at hand */
+function softEncoder(codec, e) {
+  if (codec === 'hevc') return e.libx265 ? 'libx265' : null;
+  if (codec === 'av1') return e.libsvtav1 ? 'libsvtav1' : e['libaom-av1'] ? 'libaom-av1' : null;
+  return 'libx264';
+}
 async function pickEncoder(o) {
   if (o.vcodec === 'prores') return 'prores_ks';
-  const e = await ff.encoders();
-  if (o.encoder && o.encoder !== 'auto') return e[o.encoder] ? o.encoder : 'libx264';
-  for (const hw of ['h264_videotoolbox', 'h264_nvenc', 'h264_qsv', 'h264_amf']) if (e[hw]) return hw;
-  return 'libx264';
+  if (o.format === 'gif') return 'gif';
+  const e = await ff.encoders(), codec = o.vcodec || 'h264', soft = softEncoder(codec, e);
+  const hw = ['videotoolbox', 'nvenc', 'qsv', 'amf'].map(h => codec + '_' + h);
+  let enc = soft;
+  if (hw.includes(o.encoder) && e[o.encoder]) enc = o.encoder;
+  else if (!o.encoder || o.encoder === 'auto' || !soft) enc = hw.find(h => e[h]) || soft;
+  if (!enc) throw new Error('No encoder for ' + codec);
+  return enc;
 }
 
 /* ---------- one video chunk ---------- */
@@ -394,7 +416,7 @@ class ExportJob {
         return { path: o.path, width: W, height: H, duration: 0, encoder: 'png' };
       }
 
-      await this.renderAudioFx(p, ctx, 0, isAudioOnly ? 0.3 : 0.05);
+      if (fmt !== 'gif') await this.renderAudioFx(p, ctx, 0, isAudioOnly ? 0.3 : 0.05);
 
       if (isAudioOnly) {
         const au = buildAudio(p, D, o, ctx);
@@ -406,8 +428,10 @@ class ExportJob {
 
       const enc = await pickEncoder(o);
       this.debugLog.push({ t: Date.now(), encoder: enc });
-      const prores = o.vcodec === 'prores';
-      const cext = prores ? '.mov' : '.mp4';
+      const prores = o.vcodec === 'prores', gif = fmt === 'gif';
+      const soft = prores || gif ? null : softEncoder(o.vcodec || 'h264', await ff.encoders());
+      let used = enc;
+      const cext = prores ? '.mov' : gif ? '.mkv' : '.mp4';
       const bounds = chunkBoundaries(p, D, fps, 20);
       const list = [];
       for (let i = 0; i < bounds.length - 1; i++) {
@@ -419,24 +443,33 @@ class ExportJob {
         const name = `chunk_${String(i).padStart(4, '0')}${cext}`;
         const mk = (e) => ['-y', '-hide_banner', ...inputs.flat(), '-filter_complex_script', gfile, '-map', '[vout]', '-an', ...videoEncoderArgs(o, W, H, fps, e), path.join(tmp, name)];
         try {
-          await this.runFF(mk(enc), tmp, 0.05 + 0.83 * c0 / D, 0.83 * (c1 - c0) / D, c1 - c0);
+          await this.runFF(mk(used), tmp, 0.05 + 0.83 * c0 / D, 0.83 * (c1 - c0) / D, c1 - c0);
         } catch (e) {
-          if (!prores && enc !== 'libx264' && String(e.message) !== 'CANCELLED') await this.runFF(mk('libx264'), tmp, 0.05 + 0.83 * c0 / D, 0.83 * (c1 - c0) / D, c1 - c0);
+          // graphics card gave up: start over with the software encoder (one file must not mix encoders)
+          if (soft && used !== soft && String(e.message) !== 'CANCELLED') { used = soft; list.length = 0; i = -1; continue; }
           else throw e;
         }
         list.push(`file '${name}'`);
       }
       fs.writeFileSync(path.join(tmp, 'list.txt'), list.join('\n'));
       const vfile = path.join(tmp, 'video' + cext);
-      await this.runFF(['-y', '-hide_banner', '-f', 'concat', '-safe', '0', '-i', 'list.txt', '-c', 'copy', vfile], tmp, 0.88, 0.02, D);
+      const tag = o.vcodec === 'hevc' ? ['-tag:v', 'hvc1'] : [];
+      await this.runFF(['-y', '-hide_banner', '-f', 'concat', '-safe', '0', '-i', 'list.txt', '-c', 'copy', ...tag, vfile], tmp, 0.88, 0.02, D);
+      if (gif) {
+        // best 256 colours of the whole film first, then the GIF itself
+        await this.runFF(['-y', '-hide_banner', '-i', vfile, '-vf', 'palettegen=stats_mode=diff', '-frames:v', '1', '-update', '1', 'pal.png'], tmp, 0.9, 0.03, D);
+        await this.runFF(['-y', '-hide_banner', '-i', vfile, '-i', 'pal.png', '-lavfi', '[0:v][1:v]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle', '-loop', o.loop === false ? '-1' : '0', o.path], tmp, 0.93, 0.07, D);
+        this.onProgress(1);
+        return { path: o.path, encoder: 'GIF', width: W, height: H, duration: D };
+      }
       const au = buildAudio(p, D, o, ctx);
       const afile = path.join(tmp, prores ? 'audio.wav' : 'audio.m4a');
       fs.writeFileSync(path.join(tmp, 'agraph.txt'), au.graph);
       await this.runFF(['-y', '-hide_banner', ...au.inputs.flat(), '-filter_complex_script', 'agraph.txt', '-map', '[aout]',
         ...(prores ? ['-c:a', 'pcm_s16le'] : ['-c:a', 'aac', '-b:a', o.audioBitrate || '192k']), afile], tmp, 0.9, 0.08, D);
-      await this.runFF(['-y', '-hide_banner', '-i', vfile, '-i', afile, '-map', '0:v', '-map', '1:a', '-c', 'copy', '-movflags', '+faststart', o.path], tmp, 0.98, 0.02, D);
+      await this.runFF(['-y', '-hide_banner', '-i', vfile, '-i', afile, '-map', '0:v', '-map', '1:a', '-c', 'copy', ...tag, '-movflags', '+faststart', o.path], tmp, 0.98, 0.02, D);
       this.onProgress(1);
-      return { path: o.path, encoder: enc, width: W, height: H, duration: D };
+      return { path: o.path, encoder: used, width: W, height: H, duration: D };
     } finally {
       try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) { /* */ }
     }

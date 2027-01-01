@@ -5,6 +5,7 @@ const path = require('path');
 const fs = require('fs');
 const { Readable } = require('stream');
 const ff = require('./ffmpeg.js');
+const backup = require('./backup.js');
 const { ExportJob } = require('./exporter.js');
 
 const ROOT = path.join(__dirname, '..');
@@ -29,6 +30,7 @@ const userDir = () => app.getPath('userData');
 const cacheDir = () => { const d = path.join(userDir(), 'cache'); fs.mkdirSync(d, { recursive: true }); return d; };
 const settingsFile = () => path.join(userDir(), 'settings.json');
 const autosaveFile = () => path.join(userDir(), 'autosave.slaxxcut');
+const backupDir = () => path.join(userDir(), 'backups');
 const docsDir = (sub) => { const d = path.join(app.getPath('documents'), 'SlaxxCUT', sub); fs.mkdirSync(d, { recursive: true }); return d; };
 const afxDir = () => { const d = path.join(cacheDir(), 'afx'); fs.mkdirSync(d, { recursive: true }); return d; };
 const jobProcs = new Map();
@@ -201,6 +203,10 @@ function setupIpc() {
   ipcMain.handle('autosave:read', () => { try { return fs.readFileSync(autosaveFile(), 'utf8'); } catch (err) { return null; } });
   ipcMain.handle('autosave:clear', () => { try { fs.unlinkSync(autosaveFile()); } catch (err) { /* */ } return true; });
 
+  ipcMain.handle('backup:write', (e, id, meta, data) => { try { return backup.write(backupDir(), id, meta, data); } catch (err) { return null; } });
+  ipcMain.handle('backup:list', () => backup.list(backupDir()));
+  ipcMain.handle('backup:read', (e, key, name) => backup.read(backupDir(), key, name));
+
   ipcMain.handle('media:probe', async (e, file, opts) => {
     const info = await ff.probe(file);
     const ext = path.extname(file).slice(1).toLowerCase();
@@ -236,6 +242,8 @@ function setupIpc() {
   ipcMain.handle('audio:render', (e, id, job) => ff.renderAudio(job, afxDir(), prog(id), spawnReg(id)).finally(() => jobProcs.delete(id)));
   ipcMain.handle('audio:levels', (e, file, start, dur) => ff.audioLevels(file, start, dur));
   ipcMain.handle('audio:silence', (e, file, start, dur, th, min) => ff.detectSilence(file, start, dur, th, min));
+  ipcMain.handle('video:scenes', (e, id, file, start, dur) => ff.detectScenes(file, start, dur, prog(id), spawnReg(id)).finally(() => jobProcs.delete(id)));
+  ipcMain.handle('audio:beats', (e, id, file, start, dur) => require('./beats').detectBeats(file, start, dur, spawnReg(id)).finally(() => jobProcs.delete(id)));
   // anonymize (AI: number plates + faces). Several processes per job → cancel kills all of them
   ipcMain.handle('media:anonymize', (e, id, info, start, end, opt) => {
     const procs = [];
@@ -294,7 +302,7 @@ async function runSmoke(w, outFile) {
     if (currentExport) result.exportLog = currentExport.debugLog;
     try { result.encoders = await ff.encoders(); } catch (e) { /* */ }
     finish();
-  }, 240000);
+  }, 420000);
   try {
     const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'slaxx-smoke-'));
     const vid = path.join(dir, 'test.mp4');
@@ -338,7 +346,18 @@ async function runSmoke(w, outFile) {
       const wav = await window.api.exportStart(JSON.parse(JSON.stringify(p)), { path: ${JSON.stringify(out.replace(/mp4$/, 'wav'))}, format: 'wav', bits: 16, rate: 48000 }, {});
       window.__smokeStep = 'export-mov';
       const mov = await window.api.exportStart(JSON.parse(JSON.stringify(p)), { path: ${JSON.stringify(out.replace(/mp4$/, 'mov'))}, format: 'mov', vcodec: 'h264', short: 360, aspect: '4:3', crop: { x: 0.3 }, fps: 25, quality: 'low', encoder: 'software' }, texts);
-      return { pixel: Array.from(px), clips: p.clips.length, export: res, wav, mov, errors: errs, lang: SC.i18n.lang };
+      window.__smokeStep = 'export-codecs';
+      const more = {};
+      const q = JSON.parse(JSON.stringify(p)); q.clips = q.clips.filter(c => c.kind === 'video').map(c => Object.assign(c, { effects: [] }));
+      const enc = await window.api.encoders();
+      for (const [name, o] of [['hevc.mp4', { format: 'mp4', vcodec: 'hevc' }], ['av1.mp4', { format: 'mp4', vcodec: 'av1' }], ['x.gif', { format: 'gif', vcodec: 'gif' }]]) {
+        const r2 = await window.api.exportStart(q, Object.assign({ path: ${JSON.stringify(dir + path.sep)} + name, short: 360, aspect: '16:9', fps: 15, quality: 'low', encoder: 'auto' }, o), {});
+        more[name] = r2.encoder;
+      }
+      window.__smokeStep = 'analyse';
+      const scenes = await window.api.detectScenes('s1', ${JSON.stringify(vid)}, 0, 4);
+      const beats = await window.api.detectBeats('b1', ${JSON.stringify(vid)}, 0, 4);
+      return { more, enc, scenes: scenes.length, beats: beats.bpm, pixel: Array.from(px), clips: p.clips.length, export: res, wav, mov, errors: errs, lang: SC.i18n.lang };
     })()`;
     const rr = await w.webContents.executeJavaScript(js);
     result.renderer = rr;
@@ -347,6 +366,13 @@ async function runSmoke(w, outFile) {
     result.exportSize = st.size; result.exportDuration = pr.duration;
     const pw = await ff.probe(out.replace(/mp4$/, 'wav')), pm = await ff.probe(out.replace(/mp4$/, 'mov'));
     result.wavDuration = pw.duration; result.movDuration = pm.duration;
+    let codecsOk = true;
+    for (const [n, c] of [['hevc.mp4', 'hevc'], ['av1.mp4', 'av1'], ['x.gif', 'gif']]) {
+      const q = await ff.probe(path.join(dir, n));
+      result['codec_' + c] = q.vcodec + ' ' + q.duration;
+      // a GIF has no length in its header
+      if (q.vcodec !== c || (c !== 'gif' && Math.abs(q.duration - 4) > 0.3) || fs.statSync(path.join(dir, n)).size < 1000) codecsOk = false;
+    }
     // AI anonymizer: models load and the whole pipeline (analysis → cover → encode) runs
     let anonOk = false;
     try {
@@ -358,7 +384,7 @@ async function runSmoke(w, outFile) {
       result.anonDuration = pa.duration;
       anonOk = Math.abs(pa.duration - 2) < 0.3;
     } catch (e) { result.anonError = String(e && e.stack || e); }
-    result.ok = anonOk && st.size > 1000 && Math.abs(pr.duration - 4) < 0.3 && Math.abs(pw.duration - 4) < 0.3 && Math.abs(pm.duration - 4) < 0.3 && rr.pixel.some(v => v > 10) && !rr.errors.length;
+    result.ok = anonOk && codecsOk && st.size > 1000 && Math.abs(pr.duration - 4) < 0.3 && Math.abs(pw.duration - 4) < 0.3 && Math.abs(pm.duration - 4) < 0.3 && rr.pixel.some(v => v > 10) && !rr.errors.length;
   } catch (e) { result.error = String(e && e.stack || e); }
   finish();
 }

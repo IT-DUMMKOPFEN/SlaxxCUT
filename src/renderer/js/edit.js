@@ -13,6 +13,106 @@
   }
   function isFree(trackId, a, b, exclude) { return !overlaps(trackId, a, b, exclude); }
 
+  /* ---------------- keyframe curves of a cut piece (times are clip-relative) ---------------- */
+  /** curves for a piece that starts `d` seconds later (d < 0: earlier) – every keyframe stays on its moment of the film */
+  function keysFrom(c, d) {
+    const out = {};
+    for (const prop of Object.keys(c.keys || {})) {
+      const l = c.keys[prop] || []; if (!l.length) continue;
+      if (d <= 0) { out[prop] = l.map(k => ({ t: +(k.t - d).toFixed(3), v: k.v })); continue; }
+      out[prop] = [{ t: 0, v: core.keyValueAt(c, prop, d) }].concat(l.filter(k => k.t > d + 0.02).map(k => ({ t: +(k.t - d).toFixed(3), v: k.v })));
+    }
+    return out;
+  }
+  /** curves for a piece that ends after `d` seconds */
+  function keysUntil(c, d) {
+    const out = {};
+    for (const prop of Object.keys(c.keys || {})) {
+      const l = c.keys[prop] || []; if (!l.length) continue;
+      out[prop] = l.filter(k => k.t < d - 0.02).concat([{ t: +d.toFixed(3), v: core.keyValueAt(c, prop, d) }]);
+    }
+    return out;
+  }
+
+  /* ---------------- linked / grouped clips (clip.group = common id) ---------------- */
+  function lockedClip(c) { const tr = track(c.trackId); return !tr || tr.locked; }
+  function cross(a, b) { return a.start < core.clipEnd(b) - 0.01 && core.clipEnd(a) > b.start + 0.01; }
+  function members(c) { return c.group ? P().clips.filter(x => x.group === c.group) : [c]; }
+  /** all ids plus everything that is grouped with them */
+  function withGroup(ids) {
+    const out = new Set(ids), g = new Set();
+    for (const c of P().clips) if (out.has(c.id) && c.group) g.add(c.group);
+    if (g.size) for (const c of P().clips) if (c.group && g.has(c.group)) out.add(c.id);
+    return out;
+  }
+  /** picture ↔ its detached sound (clip.av = common id from detaching), as long as they are linked */
+  function partners(c) {
+    if (!c.group || !c.av) return [];
+    return P().clips.filter(x => x !== c && x.group === c.group && x.av === c.av && (x.kind === 'audio') !== (c.kind === 'audio'));
+  }
+  /** partners whose edge ('l' | 'r') sits at the same time → they are trimmed together */
+  function trimPartners(c, side) {
+    const at = (x) => side === 'l' ? x.start : core.clipEnd(x);
+    return partners(c).filter(x => !lockedClip(x) && Math.abs(at(x) - at(c)) < 0.02);
+  }
+  function link(ids) {
+    const list = P().clips.filter(c => ids.has(c.id));
+    if (list.length < 2) return false;
+    const g = core.uid('grp');
+    for (const c of list) c.group = g;
+    tidyGroups();
+    return true;
+  }
+  function unlink(ids) { let n = 0; for (const c of P().clips) if (ids.has(c.id) && c.group) { delete c.group; n++; } tidyGroups(); return n; }
+  /** a group of one is no group */
+  function tidyGroups() {
+    const n = {};
+    for (const c of P().clips) if (c.group) n[c.group] = (n[c.group] || 0) + 1;
+    for (const c of P().clips) if (c.group && n[c.group] < 2) delete c.group;
+  }
+  /** copies get their own groups */
+  function regroup(list) {
+    const map = {};
+    for (const c of list) if (c.group) c.group = map[c.group] = map[c.group] || core.uid('grp');
+  }
+
+  /**
+   * Ripple: moves clips by `deltas` (Map id → seconds, contains every clip of the rippled tracks, also with 0).
+   * What is grouped with a moved picture and runs at the same time (its sound, a title) on another track moves along,
+   * so picture and sound never drift apart; sound whose picture stays where it is stays, too.
+   * Returns the clips that need a place of their own (→ settle()). `free`: groups whose sound is edited on its own.
+   */
+  function shiftClips(deltas, free) {
+    const all = P().clips, follow = [], stay = [];
+    const pic = (v) => v.kind !== 'audio' && deltas.has(v.id);
+    for (const x of all) {
+      if (!x.group || lockedClip(x)) continue;
+      if (deltas.has(x.id) && x.kind !== 'audio') continue;
+      const c = all.filter(v => v !== x && v.group === x.group && v.trackId !== x.trackId && pic(v) && cross(v, x));
+      const lead = c.find(v => v.av && v.av === x.av) || (deltas.has(x.id) ? null : c[0]);
+      if (lead) follow.push([x, deltas.get(lead.id)]);
+      else if (deltas.get(x.id) && !(free && free.has(x.group)) && all.some(v => v !== x && v.kind !== 'audio' && v.group === x.group && v.av && v.av === x.av && cross(v, x))) { deltas.set(x.id, 0); stay.push(x); }
+    }
+    for (const [x, d] of follow) deltas.set(x.id, d);
+    for (const x of all) { const d = deltas.get(x.id); if (d) x.start = Math.max(0, x.start + d); }
+    return follow.filter(f => Math.abs(f[1]) > EPS).map(f => f[0]).concat(stay);
+  }
+  /** everything on `trackIds` from time `from` on moves by `delta`; clips in `fixed` stay */
+  function shiftAfter(trackIds, from, delta, fixed) {
+    const m = new Map();
+    for (const c of P().clips) if (trackIds.has(c.trackId)) m.set(c.id, !(fixed && fixed.has(c.id)) && c.start >= from - EPS ? delta : 0);
+    return shiftClips(m);
+  }
+  /** followers that landed on top of something else get a free track (nothing is overwritten) */
+  function settle(list) {
+    for (const c of list || []) {
+      const a = c.start, b = core.clipEnd(c), me = new Set([c.id]);
+      if (isFree(c.trackId, a, b, me)) continue;
+      const tid = findFreeTrack(c.trackId, a, b, me) || (addTrack() || {}).id;
+      if (tid) c.trackId = tid;
+    }
+  }
+
   function kindFor(m) { return m.isImage ? 'image' : m.hasVideo ? 'video' : 'audio'; }
 
   function makeClip(m, o) {
@@ -58,12 +158,13 @@
         const right = JSON.parse(JSON.stringify(c));
         right.id = core.uid('clip');
         right.in = c.in + (b - s) * sp; right.start = b; right.transIn = null; right.fadeIn = 0;
+        if (c.keys) { right.keys = keysFrom(c, b - s); c.keys = keysUntil(c, a - s); }
         c.out = c.in + (a - s) * sp; c.transOut = null; c.fadeOut = 0;
         p.clips.push(right);
         continue;
       }
-      if (s < a) { c.out = c.in + (a - s) * sp; c.transOut = null; c.fadeOut = Math.min(c.fadeOut, core.clipDuration(c)); }
-      else { const cut = (b - s) * sp; c.in += cut; c.start = b; c.transIn = null; c.fadeIn = Math.min(c.fadeIn, core.clipDuration(c)); }
+      if (s < a) { if (c.keys) c.keys = keysUntil(c, a - s); c.out = c.in + (a - s) * sp; c.transOut = null; c.fadeOut = Math.min(c.fadeOut, core.clipDuration(c)); }
+      else { const cut = (b - s) * sp; if (c.keys) c.keys = keysFrom(c, b - s); c.in += cut; c.start = b; c.transIn = null; c.fadeIn = Math.min(c.fadeIn, core.clipDuration(c)); }
     }
   }
 
@@ -134,40 +235,50 @@
     right.id = core.uid('clip');
     right.in = c.in + (at - s) * sp; right.start = at;
     right.transIn = null; right.fadeIn = 0;
-    if (c.keys) { // keyframe times are clip-relative: cut the curves at the split point
-      const d = at - s, lk = {}, rk = {};
-      for (const prop of Object.keys(c.keys)) {
-        const l = c.keys[prop] || []; if (!l.length) continue;
-        const v = core.keyValueAt(c, prop, d);
-        const L = l.filter(k => k.t < d - 0.02), R = l.filter(k => k.t > d + 0.02).map(k => ({ t: +(k.t - d).toFixed(3), v: k.v }));
-        lk[prop] = L.concat([{ t: +d.toFixed(3), v }]); rk[prop] = [{ t: 0, v }].concat(R);
-      }
-      c.keys = lk; right.keys = rk;
-    }
+    if (c.keys) { right.keys = keysFrom(c, at - s); c.keys = keysUntil(c, at - s); }
     c.out = c.in + (at - s) * sp; c.transOut = null; c.fadeOut = 0;
     if (right.kind === 'text' || right.kind === 'image' || right.kind === 'overlay') { right.out = right.out - right.in; right.in = 0; }
     P().clips.push(right);
     return right;
   }
 
+  /** cut picture and its detached sound together; the right halves belong together again */
+  function splitLinked(c, at) {
+    const ps = partners(c);
+    const r = split(c, at);
+    if (!r) return null;
+    if (!c.group) return r;
+    const right = [r];
+    for (const x of ps) {
+      if (x.start >= at - 0.02) { right.push(x); continue; }
+      const q = core.clipEnd(x) > at + 0.02 ? split(x, at) : null;
+      if (q) right.push(q);
+    }
+    const g = core.uid('grp');
+    for (const x of right) x.group = g;
+    tidyGroups();
+    return r;
+  }
+
   function remove(ids) {
     const p = P();
     p.clips = p.clips.filter(c => !ids.has(c.id) || track(c.trackId).locked);
+    tidyGroups();
   }
   function rippleDelete(ids) {
     const p = P();
     const del = p.clips.filter(c => ids.has(c.id) && !track(c.trackId).locked);
-    // process per track from right to left
-    const byTrack = {};
-    for (const c of del) (byTrack[c.trackId] = byTrack[c.trackId] || []).push(c);
-    for (const [tid, list] of Object.entries(byTrack)) {
-      list.sort((a, b) => b.start - a.start);
-      for (const c of list) {
-        const d = core.clipDuration(c), s = c.start;
-        p.clips.splice(p.clips.indexOf(c), 1);
-        for (const o of p.clips) if (o.trackId === tid && o.start >= s - EPS) o.start = Math.max(0, o.start - d);
-      }
+    if (!del.length) return;
+    const tracks = new Set(del.map(c => c.trackId)), gone = new Set(del), m = new Map();
+    p.clips = p.clips.filter(c => !gone.has(c));
+    for (const o of p.clips) {
+      if (!tracks.has(o.trackId)) continue;
+      let d = 0;
+      for (const c of del) if (c.trackId === o.trackId && o.start >= c.start - EPS) d -= core.clipDuration(c);
+      m.set(o.id, d);
     }
+    settle(shiftClips(m, new Set(del.filter(c => c.kind === 'audio' && c.group).map(c => c.group))));
+    tidyGroups();
   }
 
   function maxOut(c) {
@@ -182,13 +293,16 @@
    */
   function setSpeed(c, sp) {
     const oldEnd = core.clipEnd(c), oldSp = c.speed || 1;
-    c.speed = sp;
-    // keyframes stay on the same moment of the film
-    if (c.keys) for (const prop of Object.keys(c.keys)) for (const k of (c.keys[prop] || [])) k.t = +(k.t * oldSp / sp).toFixed(3);
-    const delta = core.clipEnd(c) - oldEnd;
-    if (Math.abs(delta) > EPS) {
-      for (const o of clipsOn(c.trackId, new Set([c.id]))) if (o.start >= oldEnd - EPS) o.start = Math.max(0, o.start + delta);
+    const set = [c].concat(partners(c).filter(x => !lockedClip(x) && cross(x, c) && Math.abs((x.speed || 1) - oldSp) < 1e-6));
+    const t0 = c.start;
+    for (const x of set) {
+      x.start = Math.max(0, t0 + (x.start - t0) * oldSp / sp);
+      x.speed = sp;
+      // keyframes stay on the same moment of the film
+      if (x.keys) for (const prop of Object.keys(x.keys)) for (const k of (x.keys[prop] || [])) k.t = +(k.t * oldSp / sp).toFixed(3);
     }
+    const delta = core.clipEnd(c) - oldEnd;
+    if (Math.abs(delta) > EPS) settle(shiftAfter(new Set(set.map(x => x.trackId)), oldEnd, delta, new Set(set.map(x => x.id))));
   }
 
   function detachAudio(c) {
@@ -208,6 +322,8 @@
       transIn: c.transIn ? Object.assign({}, c.transIn) : null, transOut: c.transOut ? Object.assign({}, c.transOut) : null
     });
     c.audioDetached = true;
+    ac.av = c.av = core.uid('av');
+    ac.group = c.group = c.group || core.uid('grp'); // stays linked with its picture
     P().clips.push(ac);
     return ac;
   }
@@ -229,7 +345,7 @@
       case 'text': return null;
       case 'reverse': case 'freeze': case 'stabilize': case 'normalize': case 'silence': case 'match': return null; // async → SC.edit.runAction
     }
-    if ((def.cat === 'color' || def.cat === 'motion') && !hasVisual(c)) return 'toast.onlyVisual';
+    if (['look', 'motion', 'image'].includes(def.cat) && !hasVisual(c)) return 'toast.onlyVisual';
     if (type === 'dynnorm' && !hasAudioClip(c)) return 'toast.noAudio';
     c.effects = c.effects || [];
     // motion effects of the same type replace each other
@@ -269,22 +385,25 @@
       return { type, dir: dirs ? (opt.type === 'random' ? dirs[Math.floor(Math.random() * dirs.length)] : dirs[0]) : undefined };
     };
     let cuts = 0, skipped = 0;
+    // detached sound and grouped titles follow their picture
+    const before = P().clips.filter(c => c.kind !== 'audio').map(c => ({ c, start: c.start, in: c.in, out: c.out, end: core.clipEnd(c), mates: c.group ? members(c).filter(x => x !== c && cross(x, c)) : [] }));
+    const rippled = new Set();
     for (const tr of P().tracks) {
       if (tr.locked) continue;
       const list = P().clips.filter(c => c.trackId === tr.id).sort((a, b) => a.start - b.start);
       if (!list.some(c => c.kind !== 'audio')) continue; // music / sound-only track stays as it is
       for (const c of list) { c.transIn = null; c.transOut = null; }
+      rippled.add(tr.id);
       let pos = list[0].start;
       for (let i = 0; i < list.length; i++) {
         const B = list[i];
         if (i > 0) {
           const A = list[i - 1];
           if (core.clipDuration(A) >= D * 1.5 && core.clipDuration(B) >= D * 1.5) {
+            if (A.keys) A.keys = keysUntil(A, core.clipDuration(A) - half);
+            if (B.keys) B.keys = keysFrom(B, half);
             A.out -= half * (A.speed || 1);
             B.in += half * (B.speed || 1);
-            if (B.keys) for (const prop of Object.keys(B.keys)) {
-              B.keys[prop] = (B.keys[prop] || []).map(k => ({ t: +(k.t - half).toFixed(3), v: k.v })).filter(k => k.t >= -0.001).map(k => ({ t: Math.max(0, k.t), v: k.v }));
-            }
             pos = core.clipEnd(A);
             const p = pick();
             A.transOut = { type: p.type, d: D, dir: p.dir };
@@ -301,6 +420,25 @@
         if (!last.transOut) last.transOut = { type: 'fade', d: D };
       }
     }
+    const moved = [], done = new Set();
+    for (const b of before) {
+      const c = b.c, sp = c.speed || 1;
+      if (!rippled.has(c.trackId)) continue;
+      const d = (c.start - c.in / sp) - (b.start - b.in / sp);
+      for (const x of b.mates) {
+        if (rippled.has(x.trackId) || lockedClip(x) || done.has(x)) continue;
+        done.add(x);
+        if (x.kind === 'audio' && x.av && x.av === c.av && Math.abs(x.start - b.start) < 0.02 && Math.abs(core.clipEnd(x) - b.end) < 0.02) {
+          const cutL = (c.in - b.in) / sp, len = core.clipDuration(c);
+          if (x.keys && cutL > EPS) x.keys = keysFrom(x, cutL);
+          if (x.keys && b.out !== c.out) x.keys = keysUntil(x, len);
+          x.in += c.in - b.in; x.out += c.out - b.out; x.start = c.start;
+          x.transIn = c.transIn ? Object.assign({}, c.transIn) : null; x.transOut = c.transOut ? Object.assign({}, c.transOut) : null;
+        } else x.start = Math.max(0, x.start + d);
+        moved.push(x);
+      }
+    }
+    settle(moved);
     return { cuts, skipped };
   }
   function removeTransition(c, edge) {
@@ -340,6 +478,7 @@
       }
       P().clips.push(n); out.push(n.id);
     }
+    regroup(P().clips.filter(c => out.includes(c.id))); tidyGroups();
     return out;
   }
   function copy(ids) {
@@ -363,9 +502,69 @@
       if (n.mediaId && !core.mediaById(P(), n.mediaId)) continue;
       P().clips.push(n); out.push(n.id);
     }
+    regroup(P().clips.filter(c => out.includes(c.id))); tidyGroups();
     return out;
   }
 
+  /* ---------------- copy effects & settings to other clips ---------------- */
+  function copyLook(c) {
+    S.lookClip = JSON.parse(JSON.stringify({
+      name: c.mediaId ? (core.mediaById(P(), c.mediaId) || {}).name : '', visual: hasVisual(c), audio: hasAudioClip(c),
+      effects: (c.effects || []).filter(e => e.type !== 'anonymize'),
+      transform: c.transform || null, opacity: c.opacity == null ? 1 : c.opacity, fit: c.fit, volume: +c.volume || 0,
+      fadeIn: c.fadeIn || 0, fadeOut: c.fadeOut || 0, keys: c.keys || {}
+    }));
+  }
+  /** what: { fx, picture, volume, fades } – replaces these settings on the target clips, returns the number of changed clips */
+  function pasteLook(clips, what) {
+    const L = S.lookClip; if (!L) return 0;
+    let n = 0;
+    for (const c of clips) {
+      if (lockedClip(c)) continue;
+      const vis = hasVisual(c), aud = hasAudioClip(c), d = core.clipDuration(c);
+      const keys = Object.assign({}, c.keys || {});
+      const take = (props) => { for (const k of props) { delete keys[k]; const l = L.keys[k]; if (l && l.length) keys[k] = l.map(q => Object.assign({}, q)); } };
+      if (what.fx) {
+        const own = (c.effects || []).filter(e => e.type === 'anonymize' || (core.isAudioEffect(e.type) ? !L.audio : !L.visual));
+        const add = L.effects.filter(e => core.isAudioEffect(e.type) ? aud : vis && !(e.type === 'rotate' && c.kind === 'text'));
+        c.effects = own.concat(add.map(e => Object.assign(JSON.parse(JSON.stringify(e)), { id: core.uid('fx') })));
+      }
+      if (what.picture && vis && L.visual) {
+        c.transform = Object.assign({}, L.transform || { scale: 1, x: 0, y: 0 }); c.opacity = L.opacity;
+        if (L.fit && c.kind !== 'text' && c.kind !== 'overlay' && L.fit !== 'stretch') c.fit = L.fit;
+        take(['scale', 'x', 'y', 'rot', 'opacity']);
+      }
+      if (what.volume && aud && L.audio) { c.volume = L.volume; take(['volume']); }
+      if (what.fades) { c.fadeIn = Math.min(L.fadeIn, d / 2); c.fadeOut = Math.min(L.fadeOut, d / 2); }
+      c.keys = keys;
+      n++;
+    }
+    return n;
+  }
+
+  /** all cut points of the timeline, sorted */
+  function cutPoints() {
+    const pts = [0];
+    for (const c of P().clips) pts.push(c.start, core.clipEnd(c));
+    pts.sort((a, b) => a - b);
+    return pts.filter((x, i) => !i || x - pts[i - 1] > 0.005);
+  }
+
+  /** timeline times inside clip c for times of its film (relative to c.in) */
+  function clipTimes(c, times) { const sp = c.speed || 1; return times.map(x => c.start + x / sp).filter(x => x > c.start + 0.03 && x < core.clipEnd(c) - 0.03); }
+  /** cut a clip (and its sound) at several times; returns the number of cuts */
+  function cutAt(c, times) {
+    let n = 0;
+    for (const x of times.slice().sort((a, b) => b - a)) if (splitLinked(c, x)) n++; // from the end: c stays the left piece
+    return n;
+  }
+  /** beat markers replace the earlier ones in the same range */
+  function setBeatMarkers(a, b, list) {
+    const keep = (P().markers || []).filter(m => !(m.beat && m.t >= a - 0.05 && m.t <= b + 0.05));
+    for (const x of list) if (!keep.some(m => Math.abs(m.t - x) < 0.03)) keep.push({ id: core.uid('mk'), t: +x.toFixed(4), label: '', color: '#c38cff', beat: true });
+    keep.sort((x, y) => x.t - y.t);
+    P().markers = keep;
+  }
 
   /* ---------------- async actions (render jobs / analysis) ---------------- */
   const t2 = (k) => SC.t(k);
@@ -422,8 +621,9 @@
     const d = dur || 3;
     store.change('freeze', () => {
       const cc = store.clipById(c.id);
-      const right = split(cc, at);
-      for (const o of P().clips) if (o.trackId === cc.trackId && o.start >= at - EPS && o !== cc) o.start += d;
+      const tracks = new Set([cc.trackId].concat(partners(cc).filter(x => !lockedClip(x) && cross(x, cc)).map(x => x.trackId)));
+      const right = splitLinked(cc, at);
+      settle(shiftAfter(tracks, at, d, new Set([cc.id])));
       const still = makeClip(im, { trackId: cc.trackId, start: at, in: 0, out: d, fit: cc.fit, transform: Object.assign({}, cc.transform), effects: (cc.effects || []).filter(e => core.isColorEffect(e.type) || core.isGeoEffect(e.type)) });
       P().clips.push(still);
       void right;
@@ -462,9 +662,9 @@
         if (b - a < 0.1) continue;
         const cur = P().clips.find(o => o.trackId === c.trackId && o.start <= a + EPS && core.clipEnd(o) >= b - EPS && (o.mediaId === c.mediaId));
         if (!cur) continue;
-        const mid = split(cur, a) || cur;
-        const tail = split(mid, b);
-        const ids = new Set([mid.id]);
+        const mid = splitLinked(cur, a) || cur;
+        const tail = splitLinked(mid, b);
+        const ids = new Set([mid.id].concat(partners(mid).filter(x => x.start >= mid.start - 0.02 && core.clipEnd(x) <= core.clipEnd(mid) + 0.02).map(x => x.id)));
         rippleDelete(ids);
         void tail;
       }
@@ -574,9 +774,11 @@
   }
 
   SC.edit = {
+    busy,
     runAction, deriveClip, freezeFrame, normalizePeak, removeSilence, keyAt, setKey, removeKey, clearKeys, addMarker, isolate, MARKER_COLORS,
     anonymizeClip, restoreAnonymized, anonHash,
-    autoTransition,
+    autoTransition, keysFrom, keysUntil, members, withGroup, partners, trimPartners, link, unlink, shiftAfter, settle, splitLinked,
+    copyLook, pasteLook, cutPoints, clipTimes, cutAt, setBeatMarkers,
     makeClip, makeText, makeOverlay, clearRange, findFreeTrack, isFree, overlaps, addTrack, placeMedia, appendMedia, split, remove, rippleDelete,
     maxOut, setSpeed, detachAudio, applyEffect, applyTransition, removeTransition, matchLoudness, duplicate, copy, paste, clipsOn, hasVisual, hasAudioClip
   };

@@ -192,21 +192,23 @@ async function measureLoudness(file, start, dur) {
 }
 
 /* ---------------- encoders ---------------- */
+const HW = ['h264', 'hevc', 'av1'].flatMap(c => ['videotoolbox', 'nvenc', 'qsv', 'amf'].map(h => c + '_' + h));
 let encCache = null;
 async function encoders() {
   if (encCache) return encCache;
   const { stdout } = await run(['-hide_banner', '-encoders']);
   const s = stdout.toString();
   const has = (n) => new RegExp('\\s' + n + '\\s').test(s);
-  const list = { libx264: has('libx264'), h264_videotoolbox: has('h264_videotoolbox'), h264_nvenc: has('h264_nvenc'), h264_qsv: has('h264_qsv'), h264_amf: has('h264_amf') };
+  const list = { libx264: has('libx264'), libx265: has('libx265'), libsvtav1: has('libsvtav1'), 'libaom-av1': has('libaom-av1') };
   // verify hardware encoders actually work on this machine
-  for (const hw of ['h264_videotoolbox', 'h264_nvenc', 'h264_qsv', 'h264_amf']) {
-    if (!list[hw]) continue;
+  await Promise.all(HW.map(async (hw) => {
+    list[hw] = false;
+    if (!has(hw)) return;
     try {
-      const r = await run(['-hide_banner', '-f', 'lavfi', '-i', 'color=c=black:s=256x144:d=0.2', '-c:v', hw, '-f', 'null', '-'], { timeout: 8000 });
+      const r = await run(['-hide_banner', '-f', 'lavfi', '-i', 'color=c=black:s=640x360:r=30:d=0.2', '-pix_fmt', 'yuv420p', '-c:v', hw, '-f', 'null', '-'], { timeout: 8000 });
       list[hw] = r.code === 0;
-    } catch (e) { list[hw] = false; }
-  }
+    } catch (e) { /* not usable */ }
+  }));
   encCache = list;
   return list;
 }
@@ -307,6 +309,29 @@ async function detectSilence(file, start, dur, thresholdDb, minDur) {
   return res; // relative to start
 }
 
+/* ---------------- scene changes ---------------- */
+/** every picture that differs clearly from the one before: [{ t (relative to start), s (0…1) }] – the threshold is chosen later */
+async function detectScenes(file, start, dur, onProgress, onSpawn) {
+  const res = []; let buf = '', t = null, killed = false;
+  const r = await run(['-hide_banner', '-nostats', '-ss', String(Math.max(0, start)), '-t', String(dur), '-i', file, '-an', '-sn',
+    '-vf', "scale=320:-2:flags=fast_bilinear,select='gte(scene,0.08)',metadata=print", '-progress', 'pipe:1', '-f', 'null', '-'], {
+    collect: false,
+    onSpawn: (p) => { p.on('exit', (c, sig) => { killed = !!sig; }); if (onSpawn) onSpawn(p); },
+    onStdout: progressParser(dur, onProgress),
+    onStderr: (s) => {
+      buf += s; const lines = buf.split(/\r?\n/); buf = lines.pop();
+      for (const l of lines) {
+        const a = /pts_time:\s*(-?[\d.]+)/.exec(l), b = /lavfi\.scene_score=([\d.]+)/.exec(l);
+        if (a) t = parseFloat(a[1]);
+        if (b && t != null) { res.push({ t, s: parseFloat(b[1]) }); t = null; }
+      }
+    }
+  });
+  if (killed) throw new Error('CANCELLED');
+  if (r.code !== 0) throw new Error('scene detection failed: ' + r.stderr.slice(-300));
+  return res.filter(x => x.t > 0.02 && x.t < dur - 0.02);
+}
+
 /* ---------------- recording conversion ---------------- */
 async function toWav(src, out) {
   const r = await run(['-y', '-hide_banner', '-i', src, '-vn', '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le', out]);
@@ -315,4 +340,4 @@ async function toWav(src, out) {
 }
 
 module.exports = {
-  reverseMedia, stabilizeMedia, freezeFrame, renderAudio, audioLevels, detectSilence, toWav, ffmpegPath, run, probe, needsProxy, makeProxy, filmstrip, poster, waveform, measureLoudness, encoders, cacheKey };
+  reverseMedia, stabilizeMedia, freezeFrame, renderAudio, audioLevels, detectSilence, detectScenes, toWav, ffmpegPath, run, probe, needsProxy, makeProxy, filmstrip, poster, waveform, measureLoudness, encoders, cacheKey };

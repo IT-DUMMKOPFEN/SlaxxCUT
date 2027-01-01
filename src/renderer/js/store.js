@@ -78,7 +78,7 @@
   function canRedo() { return redoStack.length > 0; }
 
   function setProject(p, path) {
-    S.project = p; S.projectPath = path || null; S.dirty = false;
+    S.project = p; S.projectPath = path || null; S.dirty = false; S.unsavedId = null;
     S.selection.clear();
     S.selectedTrack = p.tracks[0] && p.tracks[0].id;
     S.playhead = 0;
@@ -87,16 +87,22 @@
     emit('selection'); emit('dirty'); emit('playhead');
   }
 
-  function select(ids, additive) {
+  /** primary = the clip that was clicked when a whole group gets selected (properties and audio editor show this one) */
+  function select(ids, additive, primary) {
     if (!additive) S.selection.clear();
+    S.primary = primary || null;
     for (const id of [].concat(ids || [])) {
       if (additive && S.selection.has(id)) S.selection.delete(id); else S.selection.add(id);
     }
-    const first = S.project.clips.find(c => S.selection.has(c.id));
+    const first = selectedClips()[0];
     if (first) S.selectedTrack = first.trackId;
     emit('selection');
   }
-  function selectedClips() { return S.project.clips.filter(c => S.selection.has(c.id)); }
+  function selectedClips() {
+    const l = S.project.clips.filter(c => S.selection.has(c.id));
+    const i = S.primary ? l.findIndex(c => c.id === S.primary) : -1;
+    return i > 0 ? [l[i]].concat(l.slice(0, i), l.slice(i + 1)) : l;
+  }
   function clipById(id) { return S.project.clips.find(c => c.id === id) || null; }
   function setPlayhead(t, src) {
     const d = core.projectDuration(S.project);
