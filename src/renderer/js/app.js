@@ -162,6 +162,7 @@
         b('zoomOut', 'tool.zoomOut', 'zoom-out'), this.zoomSlider, b('zoomIn', 'tool.zoomIn', 'zoom-in'), b('zoomFit', 'tool.zoomFit', 'zoom-fit'), el('div', { class: 'sep' }),
         b('plus', 'tool.addTrack', 'add-track'), b('minus', 'tool.removeTrack', 'remove-track'),
         el('div', { class: 'spacer' }),
+        big('autotrans', 'btn.autotrans', 'tool.autotrans', 'autotrans'),
         big('export', 'btn.export', 'tool.export', 'export', true)
       );
       this.zoomSlider.value = this.zoomToSlider(S.zoom);
@@ -220,6 +221,7 @@
         case 'save': this.saveProject(false); break;
         case 'save-as': this.saveProject(true); break;
         case 'export': SC.dialogs.exportDialog(); break;
+        case 'autotrans': SC.dialogs.autoTransDialog(); break;
         case 'select-all': store.select(S.project.clips.map(c => c.id)); break;
         case 'marker': { let mk = null; store.change('marker', () => { mk = edit.addMarker(S.playhead); }); SC.timeline.drawRuler(); if (mk) toast(t('toast.marker')); break; }
         case 'marker-prev': case 'marker-next': {

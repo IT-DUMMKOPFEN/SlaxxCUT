@@ -89,6 +89,7 @@
         <h3>Übergänge</h3>
         <p>Ziehe einen Übergang auf den <b>Schnitt zwischen zwei Clips</b> (ein blauer Balken zeigt die Stelle) – oder auf den Anfang/das Ende eines einzelnen Clips. Ein kleines Symbol am Clip zeigt den Übergang: Klick öffnet die Einstellungen, Rechtsklick entfernt ihn.</p>
         <p>In den Eigenschaften wählst du die <b>Richtung</b> (z. B. Wischen nach links/rechts/oben/unten/diagonal, Kreis öffnen/schließen, Drehen im/gegen den Uhrzeigersinn) und die <b>Dauer</b>.</p>
+        <h4>Auto-Übergang</h4><p>Der Knopf <b>Auto-Übergang</b> links neben Export schiebt auf allen Spuren mit Bildern die Clips zusammen (Lücken schließen sich) und lässt sie an jedem Schnitt um 0,5 bis 2 Sekunden überlappen. Dort wird automatisch ein Übergang gesetzt – eine bestimmte Art oder <b>zufällig gemischt</b>. Auf Wunsch blendet der Anfang aus Schwarz ein und das Ende aus. Reine Tonspuren (Musik) bleiben unverändert; zu kurze Clips werden übersprungen. Mit Rückgängig ist alles wieder wie vorher.</p>
         <p>Verfügbar: Ein-/Ausblenden (Schwarz), Blitz (Weiß), Überblendung, Wischen, Hereingleiten, Schieben, Kreis, Jalousie, Zoom (hinein/heraus), Drehen, Whip Pan, Glitch, Pixel, Unschärfe, Raute, Uhr, Tor, Schachbrett, Punkte, Kacheln, Welle, Kamm, Fallen, Herz, Stern, Quadrat, Kreuz, Spirale, Ringe und Zickzack. Übergänge wirken auf Bild <b>und</b> Ton.</p>`],
       ['text', 'Text & Vorlagen', `
         <h3>Text und Vorlagen</h3>
@@ -253,6 +254,7 @@
         <h3>Transitions</h3>
         <p>Drag a transition onto the <b>cut between two clips</b> (a blue bar shows the spot) – or onto the start/end of a single clip. A small icon on the clip shows the transition: click opens its settings, right-click removes it.</p>
         <p>In the properties you choose the <b>direction</b> (e.g. wipe left/right/up/down/diagonal, circle open/close, spin clockwise/counter-clockwise) and the <b>duration</b>.</p>
+        <h4>Auto transition</h4><p>The <b>Auto transition</b> button left of Export pushes the clips on all tracks with pictures together (gaps close) and lets them overlap by 0.5 to 2 seconds at every cut. A transition is set there automatically – one kind or <b>random mix</b>. Optionally the start fades in from black and the end fades out. Pure sound tracks (music) stay unchanged; too short clips are skipped. Undo brings everything back.</p>
         <p>Available: fade (black), flash (white), crossfade, wipe, slide in, push, circle, blinds, zoom (in/out), spin, whip pan, glitch, pixels, blur, diamond, clock, barn door, checkerboard, dots, tiles, wave, comb, drop, heart, star, square, cross, spiral, rings and zigzag. Transitions affect picture <b>and</b> sound.</p>`],
       ['text', 'Text & templates', `
         <h3>Text and templates</h3>

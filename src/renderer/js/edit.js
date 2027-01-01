@@ -254,6 +254,55 @@
       if (nb.next) nb.next.transIn = { type, d, dir: dd };
     }
   }
+  /**
+   * Auto transition: on every track with pictures, close the gaps and let neighbouring clips overlap by
+   * `dur` seconds (A loses dur/2 at the end, B dur/2 at the start – that material becomes the overlap),
+   * everything behind moves to the left, and a transition is set at every cut.
+   * Pure audio tracks (music) are not touched. opt: { dur, type | 'random', fadeEnds }
+   */
+  function autoTransition(opt) {
+    const D = Math.max(0.5, Math.min(2, +opt.dur || 1)), half = D / 2;
+    const types = Object.keys(core.TRANSITIONS);
+    const pick = () => {
+      const type = opt.type === 'random' ? types[Math.floor(Math.random() * types.length)] : (core.TRANSITIONS[opt.type] ? opt.type : 'crossfade');
+      const dirs = core.TRANSITIONS[type].dirs;
+      return { type, dir: dirs ? (opt.type === 'random' ? dirs[Math.floor(Math.random() * dirs.length)] : dirs[0]) : undefined };
+    };
+    let cuts = 0, skipped = 0;
+    for (const tr of P().tracks) {
+      if (tr.locked) continue;
+      const list = P().clips.filter(c => c.trackId === tr.id).sort((a, b) => a.start - b.start);
+      if (!list.some(c => c.kind !== 'audio')) continue; // music / sound-only track stays as it is
+      for (const c of list) { c.transIn = null; c.transOut = null; }
+      let pos = list[0].start;
+      for (let i = 0; i < list.length; i++) {
+        const B = list[i];
+        if (i > 0) {
+          const A = list[i - 1];
+          if (core.clipDuration(A) >= D * 1.5 && core.clipDuration(B) >= D * 1.5) {
+            A.out -= half * (A.speed || 1);
+            B.in += half * (B.speed || 1);
+            if (B.keys) for (const prop of Object.keys(B.keys)) {
+              B.keys[prop] = (B.keys[prop] || []).map(k => ({ t: +(k.t - half).toFixed(3), v: k.v })).filter(k => k.t >= -0.001).map(k => ({ t: Math.max(0, k.t), v: k.v }));
+            }
+            pos = core.clipEnd(A);
+            const p = pick();
+            A.transOut = { type: p.type, d: D, dir: p.dir };
+            B.transIn = { type: p.type, d: D, dir: p.dir };
+            cuts++;
+          } else skipped++;
+        }
+        B.start = Math.max(0, pos);
+        pos = core.clipEnd(B);
+      }
+      if (opt.fadeEnds) {
+        const first = list[0], last = list[list.length - 1];
+        if (!first.transIn) first.transIn = { type: 'fade', d: D };
+        if (!last.transOut) last.transOut = { type: 'fade', d: D };
+      }
+    }
+    return { cuts, skipped };
+  }
   function removeTransition(c, edge) {
     const nb = core.neighbors(P(), c);
     if (edge === 'in') { c.transIn = null; if (nb.prev && nb.prev.transOut) nb.prev.transOut = null; }
@@ -527,6 +576,7 @@
   SC.edit = {
     runAction, deriveClip, freezeFrame, normalizePeak, removeSilence, keyAt, setKey, removeKey, clearKeys, addMarker, isolate, MARKER_COLORS,
     anonymizeClip, restoreAnonymized, anonHash,
+    autoTransition,
     makeClip, makeText, makeOverlay, clearRange, findFreeTrack, isFree, overlaps, addTrack, placeMedia, appendMedia, split, remove, rippleDelete,
     maxOut, setSpeed, detachAudio, applyEffect, applyTransition, removeTransition, matchLoudness, duplicate, copy, paste, clipsOn, hasVisual, hasAudioClip
   };

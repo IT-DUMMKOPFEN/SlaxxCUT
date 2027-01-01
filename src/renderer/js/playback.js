@@ -233,8 +233,13 @@
           const e = this.entry(c, m);
           active.add(c.id);
           this.syncElement(e, c, m, t);
-          if (e.el.readyState < 2) continue;
-          src = e.el; sw = m.width || e.el.videoWidth; sh = m.height || e.el.videoHeight; key = c.id;
+          key = c.id;
+          if (e.el.readyState < 2 || (e.el.seeking && !this.playing)) {
+            // new frame not decoded yet (scrubbing): keep showing the last good frame instead of a black flash
+            if (!(this.gl && this.gl.srcTex.has(key))) continue;
+            upload = false;
+          }
+          src = e.el; sw = m.width || e.el.videoWidth; sh = m.height || e.el.videoHeight;
         }
         const fit = core.layerFit(L, sw, sh, W, H);
         const ev = core.evalLayer(L, t);

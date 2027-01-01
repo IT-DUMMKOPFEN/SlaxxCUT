@@ -268,6 +268,42 @@
     m.button(t('settings.close'), 'primary', () => m.close());
   }
 
+  /* ================= AUTO TRANSITION ================= */
+  function autoTransDialog() {
+    if (!S.project.clips.some(c => c.kind !== 'audio')) { toast(t('auto.empty')); return; }
+    const last = Object.assign({ dur: 1, type: 'crossfade', fadeEnds: true }, S.settings.autoTrans || {});
+    const st = Object.assign({}, last);
+    const body = el('div', { class: 'settings-grid' });
+    // overlap
+    const val = el('span', { class: 'auto-val' });
+    const rng = el('input', { type: 'range', min: 0.5, max: 2, step: 0.1, value: st.dur, class: 'auto-range' });
+    const show = () => { val.textContent = (+st.dur).toFixed(1).replace('.', SC.i18n.lang === 'de' ? ',' : '.') + ' s'; };
+    rng.addEventListener('input', () => { st.dur = +rng.value; show(); }); show();
+    // type
+    const sel = el('select', { class: 'sel' });
+    sel.append(el('option', { value: 'random', text: t('auto.random') }));
+    for (const k of Object.keys(core.TRANSITIONS)) sel.append(el('option', { value: k, text: t('tr.' + k) }));
+    sel.value = st.type; sel.addEventListener('change', () => { st.type = sel.value; });
+    const chk = el('input', { type: 'checkbox', checked: !!st.fadeEnds, style: { width: '18px', height: '18px', accentColor: 'var(--accent)' } });
+    chk.addEventListener('change', () => { st.fadeEnds = chk.checked; });
+    body.append(
+      el('label', { text: t('auto.overlap') }), el('div', { style: { display: 'flex', gap: '10px', alignItems: 'center' } }, [rng, val]),
+      el('label', { text: t('auto.type') }), sel,
+      el('label', { text: t('auto.fadeEnds') }), chk
+    );
+    const wrap = el('div');
+    wrap.append(el('p', { class: 'muted-note', text: t('auto.info') }), body);
+    const m = modal({ title: t('auto.title'), body: wrap, cls: 'small' });
+    m.button(t('dlg.cancel'), '', () => m.close());
+    m.button(t('auto.ok'), 'primary', () => {
+      let res = null;
+      store.change('autotrans', () => { res = SC.edit.autoTransition(st); });
+      SC.app.saveSettings({ autoTrans: { dur: st.dur, type: st.type, fadeEnds: st.fadeEnds } });
+      m.close();
+      toast(t('auto.done').replace('{n}', res.cuts) + (res.skipped ? ' ' + t('auto.skipped').replace('{n}', res.skipped) : ''), 'ok');
+    });
+  }
+
   /* ================= INFO ================= */
   const LICENSES = [
     { name: 'SlaxxCUT', lic: 'GPL-3.0-or-later', file: '/LICENSE', note: 'Done by IT-DUMMKOPFEN' },
@@ -322,5 +358,5 @@
     m.button(t('info.close'), 'primary', () => m.close());
   }
 
-  SC.dialogs = { exportDialog, settingsDialog, infoDialog };
+  SC.dialogs = { autoTransDialog, exportDialog, settingsDialog, infoDialog };
 })();
