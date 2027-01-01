@@ -168,6 +168,20 @@
       const body = el('div', { class: 'insp-body' });
       this._body = body;
       this.root.append(head, body);
+      // media facts: resolution, frame rate (effective with the clip speed), audio
+      if (m && (c.kind === 'video' || c.kind === 'image' || c.kind === 'audio')) {
+        const dec = (v, n) => (+v).toFixed(n).replace(/\.?0+$/, '').replace('.', SC.i18n.lang === 'de' ? ',' : '.');
+        const parts = [];
+        if (m.width && m.height && c.kind !== 'audio') parts.push(m.width + '×' + m.height);
+        if (c.kind === 'video' && m.fps) {
+          let f = t('insp.fps').replace('{f}', dec(m.fps, 3));
+          if ((c.speed || 1) !== 1) f += ' ' + t('insp.fpsSpeed').replace('{s}', dec(c.speed, 2));
+          parts.push(f);
+        }
+        if (m.vcodec && c.kind === 'video') parts.push(String(m.vcodec).toUpperCase());
+        if (m.hasAudio && m.acodec) parts.push(t('insp.audioCodec').replace('{a}', String(m.acodec).toUpperCase()));
+        if (parts.length) body.append(el('div', { class: 'insp-facts', text: parts.join(' · ') }));
+      }
 
       // --- clip timing
       const sc = this.section('insp.clip', 'props');
